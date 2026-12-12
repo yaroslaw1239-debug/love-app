@@ -2,18 +2,23 @@
   const canvas = document.getElementById('farm-canvas');
   const ctx = canvas.getContext('2d');
 
-  const FARM_EXTENSIONS = {
-    hooks: [],
-    register(fn) {
-      if (typeof fn === 'function') this.hooks.push(fn);
-    },
-    run(phase, payload) {
-      for (const fn of this.hooks) {
-        try { fn(phase, payload, api); } catch (_) {}
-      }
-    }
+  // === ЗАГРУЗКА ТАЙЛСЕТА ===
+  const tileset = new Image();
+  let tilesetLoaded = false;
+
+  tileset.src = 'tileset.jpg';
+  tileset.onload = () => { tilesetLoaded = true; };
+  tileset.onerror = () => {
+    // Резервная проверка tileset.png
+    const fallback = new Image();
+    fallback.src = 'tileset.png';
+    fallback.onload = () => {
+      tileset = fallback;
+      tilesetLoaded = true;
+    };
   };
 
+  // === ИГРОВОЕ СОСТОЯНИЕ ===
   const STORY_CHAPTERS = [
     {
       id: 1,
@@ -62,17 +67,13 @@
     chapterIndex: 0,
     foundStalls: ['home_stall'],
     upgradedStalls: [],
-    stats: {
-      harvested: 0,
-      sold: 0,
-      visitedRiver: false
-    },
+    stats: { harvested: 0, sold: 0, visitedRiver: false },
     plots: Array.from({ length: 24 }, (_, i) => ({
       id: i,
       tilled: i < 12,
       watered: i % 2 === 0,
-      crop: i < 8 ? 'strawberry' : i < 12 ? 'pumpkin' : null,
-      plantedAt: Date.now() - 25000,
+      crop: i < 6 ? 'strawberry' : i < 10 ? 'pumpkin' : null,
+      plantedAt: Date.now() - 15000,
       growSec: 20
     }))
   };
@@ -103,31 +104,18 @@
       el = document.createElement('div');
       el.id = 'farm-toast';
       el.style.cssText = [
-        'position:fixed',
-        'top:64px',
-        'left:50%',
-        'transform:translateX(-50%)',
-        'background:rgba(28,17,38,0.95)',
-        'color:#ffe8a3',
-        'border:2px solid #9c5a26',
-        'border-radius:8px',
-        'padding:8px 14px',
-        'font-family:"VT323",monospace',
-        'font-size:19px',
-        'z-index:90',
-        'max-width:90vw',
-        'text-align:center',
-        'box-shadow:0 6px 18px rgba(0,0,0,0.45)',
-        'pointer-events:none'
+        'position:fixed', 'top:64px', 'left:50%', 'transform:translateX(-50%)',
+        'background:rgba(28,17,38,0.95)', 'color:#ffe8a3', 'border:2px solid #9c5a26',
+        'border-radius:8px', 'padding:8px 14px', 'font-family:"VT323",monospace',
+        'font-size:19px', 'z-index:90', 'max-width:90vw', 'text-align:center',
+        'box-shadow:0 6px 18px rgba(0,0,0,0.45)', 'pointer-events:none'
       ].join(';');
       document.body.appendChild(el);
     }
     el.textContent = msg;
     el.style.display = 'block';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      el.style.display = 'none';
-    }, 3200);
+    toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3200);
   }
 
   function checkStoryProgress() {
@@ -145,7 +133,6 @@
           ? `✨ ${ch.title} пройдена! +${ch.rewardGold}g и семена. Цель: ${next.goalText}`
           : `🏆 Все главы долины пройдены! +${ch.rewardGold}g`
       );
-      FARM_EXTENSIONS.run('chapter_complete', { completed: ch, next });
     }
   }
 
@@ -172,87 +159,24 @@
       if (t.id === 'seed_pumpkin') count = state.seeds.pumpkin;
       if (t.id === 'seed_starfruit') count = state.seeds.starfruit;
       slot.innerHTML = `${t.icon}${count !== '' ? `<small>${count}</small>` : ''}`;
-      slot.onclick = () => {
-        state.selectedSlot = idx;
-        renderHotbar();
-      };
+      slot.onclick = () => { state.selectedSlot = idx; renderHotbar(); };
       bar.appendChild(slot);
     });
   }
 
-  function hash2(x, y) {
-    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-    return n - Math.floor(n);
-  }
-
-  // === МНОГОСЛОЙНАЯ АРХИТЕКТУРА КАРТЫ (СЛОИ 0..4) ===
+  // === ПАРАМЕТРЫ МИРА И ОБЪЕКТОВ ===
   const WORLD_W = 1600, WORLD_H = 1200;
   const RIVER_LEFT_W = 240;
-  const PIER_RECT = { x: 35, y: 650, w: 210, h: 190 };
+  const PIER_RECT = { x: 45, y: 640, w: 195, h: 180 };
 
-  // Слой 0: предгенерированная земля, тропинки и река
-  const layer0Ground = document.createElement('canvas');
-  layer0Ground.width = WORLD_W;
-  layer0Ground.height = WORLD_H;
-  const l0 = layer0Ground.getContext('2d');
-  l0.imageSmoothingEnabled = false;
-
-  // Слой 1: причал, опоры, тени и ограждения
-  const layer1Structures = document.createElement('canvas');
-  layer1Structures.width = WORLD_W;
-  layer1Structures.height = WORLD_H;
-  const l1 = layer1Structures.getContext('2d');
-  l1.imageSmoothingEnabled = false;
-
-  // Слой 4: верхние пышные кроны деревьев поверх сцены
-  const layer4Canopies = document.createElement('canvas');
-  layer4Canopies.width = WORLD_W;
-  layer4Canopies.height = WORLD_H;
-  const l4 = layer4Canopies.getContext('2d');
-  l4.imageSmoothingEnabled = false;
-
-  function isPathAt(pxX, pxY) {
-    if (pxY >= 376 && pxY <= 416 && pxX >= 450 && pxX <= 1120) return true;
-    if (pxX >= 830 && pxX <= 870 && pxY >= 250 && pxY <= 680) return true;
-    if (pxY >= 725 && pxY <= 765 && pxX >= 235 && pxX <= 580) return true;
-    const waveX = 1045 + Math.sin(pxY * 0.012) * 55;
-    if (pxY >= 380 && pxY <= 860 && Math.abs(pxX - waveX) < 22) return true;
-    return false;
-  }
-
-  function paintCanopyLayer(targetCtx, cx, cy, palette) {
-    const puffs = [
-      { dx: -26, dy: 6, r: 22, col: palette.dark },
-      { dx: 26, dy: 6, r: 22, col: palette.dark },
-      { dx: 0, dy: 10, r: 24, col: palette.dark },
-      { dx: -24, dy: -12, r: 23, col: palette.mid },
-      { dx: 22, dy: -10, r: 23, col: palette.mid },
-      { dx: 0, dy: -18, r: 26, col: palette.light },
-      { dx: -12, dy: -22, r: 11, col: palette.hi },
-      { dx: 12, dy: -16, r: 9, col: palette.hi }
-    ];
-
-    // Тёмный пиксельный контур вокруг кластеров кроны
-    for (const p of puffs) {
-      targetCtx.fillStyle = palette.outline;
-      targetCtx.beginPath();
-      targetCtx.arc(cx + p.dx, cy + p.dy, p.r + 3, 0, Math.PI * 2);
-      targetCtx.fill();
-    }
-    // Заливка объёмных кластеров кроны
-    for (const p of puffs) {
-      targetCtx.fillStyle = p.col;
-      targetCtx.beginPath();
-      targetCtx.arc(cx + p.dx, cy + p.dy, p.r, 0, Math.PI * 2);
-      targetCtx.fill();
-    }
-  }
+  const player = { x: 560, y: 400, speed: 3.8, frame: 0, dir: 0 };
+  const cam = { x: 0, y: 0 };
 
   const trees = [
-    { x: 295, y: 210, hp: 3, maxHp: 3, type: 'green' },
-    { x: 385, y: 185, hp: 3, maxHp: 3, type: 'gold' },
-    { x: 285, y: 365, hp: 3, maxHp: 3, type: 'gold' },
-    { x: 305, y: 520, hp: 3, maxHp: 3, type: 'green' },
+    { x: 285, y: 190, hp: 3, maxHp: 3, type: 'green' },
+    { x: 385, y: 175, hp: 3, maxHp: 3, type: 'gold' },
+    { x: 285, y: 350, hp: 3, maxHp: 3, type: 'gold' },
+    { x: 300, y: 520, hp: 3, maxHp: 3, type: 'green' },
     { x: 395, y: 645, hp: 3, maxHp: 3, type: 'green' },
     { x: 280, y: 890, hp: 3, maxHp: 3, type: 'gold' },
     { x: 455, y: 895, hp: 3, maxHp: 3, type: 'green' },
@@ -265,283 +189,13 @@
     { x: 965, y: 865, hp: 3, maxHp: 3, type: 'green' }
   ];
 
-  const whiteFences = [
-    { x: 540, y: 465 }, { x: 572, y: 465 }, { x: 604, y: 465 },
-    { x: 700, y: 465 }, { x: 732, y: 465 }, { x: 764, y: 465 },
-    { x: 540, y: 595 }, { x: 572, y: 595 }, { x: 604, y: 595 },
-    { x: 636, y: 595 }, { x: 668, y: 595 }, { x: 700, y: 595 },
-    { x: 732, y: 595 }, { x: 764, y: 595 },
-    { x: 540, y: 497 }, { x: 540, y: 529 }, { x: 540, y: 561 },
-    { x: 796, y: 497 }, { x: 796, y: 529 }, { x: 796, y: 561 }
-  ];
-
-  function buildMultiLayers() {
-    // --- СЛОЙ 0: Земля, дорожки, река ---
-    l0.clearRect(0, 0, WORLD_W, WORLD_H);
-    for (let y = 0; y < WORLD_H; y += 4) {
-      for (let x = RIVER_LEFT_W; x < WORLD_W; x += 4) {
-        const r = hash2(x * 0.25, y * 0.25);
-        const patch = hash2(Math.floor(x / 52), Math.floor(y / 52));
-        if (patch > 0.72) {
-          l0.fillStyle = r > 0.55 ? '#6db82f' : '#559922';
-        } else {
-          l0.fillStyle = r > 0.62 ? '#76c435' : r > 0.25 ? '#5ea629' : '#47851c';
-        }
-        l0.fillRect(x, y, 4, 4);
-
-        if (r > 0.91) {
-          l0.fillStyle = '#2d5c10';
-          l0.fillRect(x + 1, y - 2, 2, 4);
-        }
-      }
-    }
-
-    for (let y = 160; y < WORLD_H - 80; y += 4) {
-      for (let x = RIVER_LEFT_W; x < WORLD_W - 60; x += 4) {
-        if (isPathAt(x, y)) {
-          const edge = !isPathAt(x - 4, y) || !isPathAt(x + 4, y) || !isPathAt(x, y - 4) || !isPathAt(x, y + 4);
-          if (edge) {
-            l0.fillStyle = '#473017';
-            l0.fillRect(x, y, 4, 4);
-          } else {
-            const n = hash2(x * 0.5, y * 0.5);
-            l0.fillStyle = n > 0.65 ? '#e3b96f' : n > 0.25 ? '#d1a256' : '#b5843c';
-            l0.fillRect(x, y, 4, 4);
-          }
-        }
-      }
-    }
-
-    for (let y = 0; y < WORLD_H; y += 4) {
-      for (let x = 0; x < RIVER_LEFT_W; x += 4) {
-        const n = hash2(x * 0.3, y * 0.3);
-        l0.fillStyle = n > 0.6 ? '#469ad1' : n > 0.2 ? '#3482b8' : '#286b9c';
-        l0.fillRect(x, y, 4, 4);
-      }
-    }
-    l0.fillStyle = '#7cd1f5';
-    l0.fillRect(RIVER_LEFT_W - 14, 0, 14, WORLD_H);
-    l0.fillStyle = '#c49d5e';
-    l0.fillRect(RIVER_LEFT_W, 0, 12, WORLD_H);
-    l0.fillStyle = '#3d2812';
-    l0.fillRect(RIVER_LEFT_W + 12, 0, 3, WORLD_H);
-
-    // --- СЛОЙ 1: Пирс, сваи, тени деревьев и белые заборчики ---
-    l1.clearRect(0, 0, WORLD_W, WORLD_H);
-    l1.fillStyle = '#241205';
-    l1.fillRect(PIER_RECT.x - 3, PIER_RECT.y - 3, PIER_RECT.w + 6, PIER_RECT.h + 6);
-    l1.fillStyle = '#8f5224';
-    l1.fillRect(PIER_RECT.x, PIER_RECT.y, PIER_RECT.w, PIER_RECT.h);
-
-    for (let pxLine = PIER_RECT.x + 6; pxLine < PIER_RECT.x + PIER_RECT.w - 6; pxLine += 14) {
-      l1.fillStyle = '#a86532';
-      l1.fillRect(pxLine, PIER_RECT.y + 4, 10, PIER_RECT.h - 8);
-      l1.fillStyle = '#c47b43';
-      l1.fillRect(pxLine + 1, PIER_RECT.y + 5, 3, PIER_RECT.h - 10);
-      l1.fillStyle = '#4a2910';
-      l1.fillRect(pxLine + 10, PIER_RECT.y + 4, 4, PIER_RECT.h - 8);
-    }
-
-    const posts = [
-      [PIER_RECT.x + 12, PIER_RECT.y + 8],
-      [PIER_RECT.x + 12, PIER_RECT.y + PIER_RECT.h - 18],
-      [PIER_RECT.x + 110, PIER_RECT.y + 8],
-      [PIER_RECT.x + 110, PIER_RECT.y + PIER_RECT.h - 18]
-    ];
-    for (const [sx, sy] of posts) {
-      l1.fillStyle = '#241205';
-      l1.fillRect(sx - 2, sy - 2, 14, 18);
-      l1.fillStyle = '#b5713c';
-      l1.fillRect(sx, sy, 10, 14);
-    }
-
-    // Скамейка, ящики и фонарь на пирсе
-    l1.fillStyle = '#241205';
-    l1.fillRect(PIER_RECT.x + 88, PIER_RECT.y + 118, 66, 22);
-    l1.fillStyle = '#734018';
-    l1.fillRect(PIER_RECT.x + 90, PIER_RECT.y + 120, 62, 18);
-    l1.fillStyle = '#9c5b28';
-    l1.fillRect(PIER_RECT.x + 92, PIER_RECT.y + 122, 58, 5);
-
-    l1.fillStyle = '#241205';
-    l1.fillRect(PIER_RECT.x + 150, PIER_RECT.y + 72, 32, 34);
-    l1.fillStyle = '#a3602b';
-    l1.fillRect(PIER_RECT.x + 152, PIER_RECT.y + 74, 28, 30);
-    l1.strokeStyle = '#3d210b';
-    l1.lineWidth = 2;
-    l1.strokeRect(PIER_RECT.x + 152, PIER_RECT.y + 74, 28, 30);
-
-    l1.fillStyle = '#262b33';
-    l1.fillRect(PIER_RECT.x + 178, PIER_RECT.y + 24, 6, 46);
-    l1.fillStyle = '#ffe066';
-    l1.fillRect(PIER_RECT.x + 175, PIER_RECT.y + 16, 12, 10);
-
-    // Стволы и тени деревьев
-    for (const tr of trees) {
-      l1.fillStyle = 'rgba(12, 24, 8, 0.34)';
-      l1.beginPath();
-      l1.ellipse(tr.x + 4, tr.y + 10, 34, 12, 0, 0, Math.PI * 2);
-      l1.fill();
-
-      l1.fillStyle = '#241105';
-      l1.fillRect(tr.x - 11, tr.y - 34, 22, 46);
-      l1.fillStyle = '#5c3114';
-      l1.fillRect(tr.x - 9, tr.y - 32, 18, 42);
-      l1.fillStyle = '#824b22';
-      l1.fillRect(tr.x - 6, tr.y - 30, 5, 36);
-    }
-
-    // Белые заборчики
-    for (const fp of whiteFences) {
-      l1.fillStyle = 'rgba(12, 24, 8, 0.24)';
-      l1.fillRect(fp.x - 4, fp.y + 8, 10, 4);
-      l1.fillStyle = '#eef4f2';
-      l1.fillRect(fp.x - 4, fp.y - 12, 8, 22);
-      l1.strokeStyle = '#3b4a45';
-      l1.lineWidth = 1.5;
-      l1.strokeRect(fp.x - 4, fp.y - 12, 8, 22);
-      l1.fillStyle = '#ffffff';
-      l1.fillRect(fp.x - 16, fp.y - 6, 32, 4);
-      l1.strokeRect(fp.x - 16, fp.y - 6, 32, 4);
-    }
-
-    // --- СЛОЙ 4: Пышные верхние кроны деревьев ---
-    l4.clearRect(0, 0, WORLD_W, WORLD_H);
-    for (const tr of trees) {
-      if (tr.type === 'gold') {
-        paintCanopyLayer(l4, tr.x, tr.y - 56, {
-          outline: '#361805',
-          dark: '#944510',
-          mid: '#cf7419',
-          light: '#eda928',
-          hi: '#ffe07d'
-        });
-      } else {
-        paintCanopyLayer(l4, tr.x, tr.y - 56, {
-          outline: '#0c2111',
-          dark: '#184a23',
-          mid: '#2a7d3a',
-          light: '#44ab50',
-          hi: '#8ce384'
-        });
-      }
-    }
-  }
-  buildMultiLayers();
-
-  // === СПРАЙТ-АТЛАС ДЛЯ ДОМИКА, КУСТОВ И ЦВЕТОВ ===
-  const atlas128 = document.createElement('canvas');
-  atlas128.width = 128;
-  atlas128.height = 128;
-  const aCtx = atlas128.getContext('2d');
-  aCtx.imageSmoothingEnabled = false;
-
-  function px(x, y, w, h, color) {
-    aCtx.fillStyle = color;
-    aCtx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-  }
-
-  function buildPropsAtlas128() {
-    aCtx.clearRect(0, 0, 128, 128);
-
-    // Домик с тёмной крышей (0..63, 0..63)
-    px(46, 3, 9, 13, '#7a7267');
-    px(44, 1, 13, 3, '#3b4654');
-
-    aCtx.fillStyle = '#25454e';
-    aCtx.beginPath();
-    aCtx.moveTo(4, 28);
-    aCtx.lineTo(32, 9);
-    aCtx.lineTo(60, 28);
-    aCtx.closePath();
-    aCtx.fill();
-    aCtx.strokeStyle = '#121b1e';
-    aCtx.lineWidth = 2;
-    aCtx.stroke();
-
-    for (let ry = 14; ry <= 25; ry += 4) {
-      px(13, ry, 38, 2, '#365e68');
-      for (let rx = 14; rx < 50; rx += 5) {
-        px(rx, ry, 2, 1, '#588c96');
-      }
-    }
-    px(10, 28, 44, 3, '#5c3317');
-
-    px(11, 31, 42, 27, '#8f5529');
-    aCtx.strokeStyle = '#211106';
-    aCtx.lineWidth = 2;
-    aCtx.strokeRect(11, 31, 42, 27);
-
-    for (let by = 33; by <= 55; by += 5) {
-      px(12, by, 40, 1, '#663a19');
-    }
-
-    px(28, 40, 10, 18, '#211106');
-    px(29, 41, 8, 17, '#2f7a78');
-    px(31, 43, 4, 6, '#439e9b');
-    px(35, 49, 2, 2, '#ffd166');
-
-    [15, 41].forEach((wx) => {
-      px(wx, 36, 9, 9, '#ffdf6b');
-      aCtx.strokeStyle = '#381e0c';
-      aCtx.lineWidth = 1.5;
-      aCtx.strokeRect(wx, 36, 9, 9);
-      px(wx + 4, 36, 1, 9, '#381e0c');
-      px(wx, 40, 9, 1, '#381e0c');
-    });
-
-    // Куст с ягодами/цветами (0..31, 64..95)
-    px(5, 76, 22, 10, '#123319');
-    px(4, 71, 12, 10, '#20612e');
-    px(16, 71, 12, 10, '#20612e');
-    px(7, 67, 18, 9, '#389448');
-    px(9, 68, 7, 4, '#69c475');
-    px(9, 73, 3, 3, '#ff4d79');
-    px(19, 75, 3, 3, '#ffbe0b');
-
-    // Полевые цветы (32..63, 64..95)
-    px(46, 75, 3, 11, '#24662f');
-    px(38, 68, 7, 6, '#ff5e8e');
-    px(40, 70, 2, 2, '#fff3b0');
-    px(50, 69, 7, 6, '#ffbe0b');
-    px(52, 71, 2, 2, '#ffffff');
-    px(44, 63, 7, 6, '#a8dadc');
-  }
-  buildPropsAtlas128();
-
-  // === ОБЪЕКТЫ СЛОЯ 2–3 ===
-  const player = { x: 640, y: 420, speed: 3.7, frame: 0 };
-  const cam = { x: 0, y: 0 };
-
   const bushes = [
-    { x: 350, y: 345 }, { x: 465, y: 355 }, { x: 360, y: 485 },
-    { x: 455, y: 735 }, { x: 645, y: 745 }, { x: 855, y: 735 },
-    { x: 1035, y: 645 }, { x: 1195, y: 575 }, { x: 1275, y: 415 },
-    { x: 915, y: 465 }, { x: 315, y: 755 }, { x: 785, y: 865 },
-    { x: 520, y: 440 }, { x: 820, y: 440 }, { x: 820, y: 620 }
+    { x: 350, y: 345, kind: 'bush' }, { x: 465, y: 355, kind: 'bush' },
+    { x: 360, y: 485, kind: 'bush' }, { x: 455, y: 735, kind: 'flower' },
+    { x: 645, y: 745, kind: 'bush' }, { x: 855, y: 735, kind: 'flower' },
+    { x: 1035, y: 645, kind: 'bush' }, { x: 1195, y: 575, kind: 'flower' },
+    { x: 1275, y: 415, kind: 'bush' }, { x: 915, y: 465, kind: 'flower' }
   ];
-
-  const flowerClusters = [
-    { x: 335, y: 420 }, { x: 470, y: 430 }, { x: 475, y: 560 },
-    { x: 355, y: 575 }, { x: 565, y: 675 }, { x: 735, y: 685 },
-    { x: 915, y: 615 }, { x: 1085, y: 535 }, { x: 1245, y: 485 },
-    { x: 1135, y: 715 }, { x: 615, y: 835 }, { x: 845, y: 795 },
-    { x: 495, y: 635 }, { x: 760, y: 635 }
-  ];
-
-  const grassTufts = Array.from({ length: 70 }, (_, i) => ({
-    x: 270 + ((i * 191) % (WORLD_W - 340)),
-    y: 165 + ((i * 157) % (WORLD_H - 250))
-  }));
-
-  const ambientParticles = Array.from({ length: 26 }, (_, i) => ({
-    x: 260 + ((i * 173) % (WORLD_W - 290)),
-    y: 140 + ((i * 137) % (WORLD_H - 240)),
-    vx: 0.24 + (i % 4) * 0.07,
-    vy: 0.2 + (i % 3) * 0.06,
-    phase: i * 0.9,
-    isPetal: i % 2 === 0
-  }));
 
   const rocks = [
     { x: 1060, y: 600, hp: 3 },
@@ -563,9 +217,19 @@
   ];
 
   const animals = [
-    { kind: 'chicken', x: 390, y: 470, vx: 0.32, vy: 0.14, step: 0 },
+    { kind: 'chicken', x: 380, y: 470, vx: 0.35, vy: 0.14, step: 0 },
     { kind: 'cow', x: 350, y: 535, vx: 0.22, vy: 0.11, step: 0 },
     { kind: 'cat', x: 560, y: 375, vx: -0.38, vy: 0.15, step: 0 }
+  ];
+
+  const whiteFences = [
+    { x: 540, y: 465 }, { x: 572, y: 465 }, { x: 604, y: 465 },
+    { x: 700, y: 465 }, { x: 732, y: 465 }, { x: 764, y: 465 },
+    { x: 540, y: 595 }, { x: 572, y: 595 }, { x: 604, y: 595 },
+    { x: 636, y: 595 }, { x: 668, y: 595 }, { x: 700, y: 595 },
+    { x: 732, y: 595 }, { x: 764, y: 595 },
+    { x: 540, y: 497 }, { x: 540, y: 529 }, { x: 540, y: 561 },
+    { x: 796, y: 497 }, { x: 796, y: 529 }, { x: 796, y: 561 }
   ];
 
   function getPlotRect(i) {
@@ -576,13 +240,12 @@
 
   function isInRiverWater(x, y) {
     const onPier =
-      x >= PIER_RECT.x &&
-      x <= PIER_RECT.x + PIER_RECT.w &&
-      y >= PIER_RECT.y &&
-      y <= PIER_RECT.y + PIER_RECT.h;
+      x >= PIER_RECT.x && x <= PIER_RECT.x + PIER_RECT.w &&
+      y >= PIER_RECT.y && y <= PIER_RECT.y + PIER_RECT.h;
     return x < RIVER_LEFT_W && !onPier;
   }
 
+  // === УПРАВЛЕНИЕ ===
   let joyX = 0, joyY = 0;
   const joyZone = document.getElementById('joy-zone');
   const joyKnob = document.getElementById('joy-knob');
@@ -609,6 +272,7 @@
   window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
   window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
+  // === МОДАЛКИ И КВЕСТЫ ===
   function openJournalModal() {
     const modal = document.getElementById('sdv-modal');
     const title = document.getElementById('sdv-modal-title');
@@ -623,6 +287,7 @@
         <div style="color:#ffd166">${ch ? ch.goalText : 'Ты исследовал долину и открыл все лавки!'}</div>
       </div>
       <div style="font-size:18px;line-height:1.35">
+        <div>🎨 Тайлсет загружен: <b>${tilesetLoaded ? 'Да ( tileset.jpg )' : 'Загрузка...'}</b></div>
         <div>🏪 Найдено лавок: <b>${state.foundStalls.length} / ${stalls.length}</b></div>
         <div>🌾 Собрано урожая: <b>${state.stats.harvested}</b> | Продано: <b>${state.stats.sold}</b></div>
       </div>
@@ -829,8 +494,7 @@
           tr.hp -= state.axeLevel;
           if (tr.hp <= 0) {
             state.wood += 6;
-            buildMultiLayers();
-            setTimeout(() => { tr.hp = tr.maxHp; buildMultiLayers(); }, 25000);
+            setTimeout(() => { tr.hp = tr.maxHp; }, 25000);
           }
           saveFarm();
           return;
@@ -874,244 +538,134 @@
     canvas.height = sec.clientHeight || window.innerHeight;
   };
 
-  function drawScarecrow(x, y) {
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(x - 10, y + 10, 20, 5);
-    ctx.fillStyle = '#261406';
-    ctx.fillRect(x - 3, y - 19, 6, 32);
-    ctx.fillStyle = '#8c5222';
-    ctx.fillRect(x - 2, y - 18, 4, 30);
-    ctx.fillRect(x - 13, y - 11, 26, 4);
-    ctx.fillStyle = '#4f7a4d';
-    ctx.fillRect(x - 9, y - 12, 18, 13);
-    ctx.fillStyle = '#e9c46a';
-    ctx.fillRect(x - 6, y - 23, 12, 10);
-    ctx.fillStyle = '#3b3d54';
-    ctx.fillRect(x - 11, y - 26, 22, 3);
-    ctx.fillRect(x - 6, y - 31, 12, 5);
-  }
-
-  function drawGreenhouseRight(x, y) {
-    ctx.fillStyle = 'rgba(12, 24, 8, 0.36)';
-    ctx.fillRect(x + 10, y + 152, 210, 16);
-
-    ctx.fillStyle = '#b57b45';
-    ctx.fillRect(x + 16, y + 66, 196, 88);
-    ctx.strokeStyle = '#241205';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + 16, y + 66, 196, 88);
-
-    ctx.fillStyle = '#9ad1e6';
-    ctx.fillRect(x + 28, y + 78, 128, 56);
-    ctx.strokeRect(x + 28, y + 78, 128, 56);
-
-    for (const sy of [96, 114]) {
-      ctx.fillStyle = '#8c5222';
-      ctx.fillRect(x + 34, y + sy, 116, 4);
-      for (let pxR = x + 38; pxR < x + 144; pxR += 16) {
-        ctx.fillStyle = '#2d7a3e';
-        ctx.fillRect(pxR, y + sy - 8, 10, 8);
-        ctx.fillStyle = '#57b863';
-        ctx.fillRect(pxR + 2, y + sy - 10, 6, 4);
+  // === ОТРИСОВКА С ТАЙЛСЕТОМ ИЗ image ===
+  function drawGroundAndRiver(t) {
+    if (tilesetLoaded) {
+      // 1. Отрисовка травы и берега реки слева
+      for (let y = 0; y < WORLD_H; y += 96) {
+        for (let x = 0; x < WORLD_W; x += 96) {
+          if (x < RIVER_LEFT_W) {
+            ctx.drawImage(tileset, 0, 0, 192, 192, x, y, 96, 96);
+          } else {
+            ctx.drawImage(tileset, 28, 28, 96, 96, x, y, 96, 96);
+          }
+        }
       }
+
+      // 2. Дощатый причал
+      ctx.drawImage(tileset, 136, 280, 100, 160, PIER_RECT.x, PIER_RECT.y, PIER_RECT.w, PIER_RECT.h);
+
+      // 3. Тропинка из тайлсета
+      for (let x = 450; x <= 1000; x += 64) {
+        ctx.drawImage(tileset, 380, 280, 96, 96, x, 370, 64, 48);
+      }
+    } else {
+      // Запасной фоллбек
+      ctx.fillStyle = '#3a8ec4';
+      ctx.fillRect(0, 0, RIVER_LEFT_W, WORLD_H);
+      ctx.fillStyle = '#68b030';
+      ctx.fillRect(RIVER_LEFT_W, 0, WORLD_W - RIVER_LEFT_W, WORLD_H);
+      ctx.fillStyle = '#9c5d2b';
+      ctx.fillRect(PIER_RECT.x, PIER_RECT.y, PIER_RECT.w, PIER_RECT.h);
     }
-
-    ctx.fillStyle = '#6e3d16';
-    ctx.fillRect(x + 168, y + 92, 30, 62);
-    ctx.strokeRect(x + 168, y + 92, 30, 62);
-
-    ctx.fillStyle = '#4c7c96';
-    ctx.beginPath();
-    ctx.moveTo(x + 4, y + 68);
-    ctx.lineTo(x + 114, y + 6);
-    ctx.lineTo(x + 224, y + 68);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#9ccbe0';
-    for (let sx = x + 36; sx < x + 190; sx += 24) {
-      ctx.fillRect(sx, y + 24, 8, 36);
-    }
-
-    ctx.fillStyle = '#9e5d28';
-    ctx.fillRect(x + 14, y + 126, 20, 20);
-    ctx.fillRect(x + 184, y + 132, 24, 22);
-    ctx.strokeRect(x + 14, y + 126, 20, 20);
-    ctx.strokeRect(x + 184, y + 132, 24, 22);
   }
 
-  function drawPixelAnimal(an) {
-    const dir = an.vx >= 0 ? 1 : -1;
-    const legLift = Math.round(Math.sin(an.step) * 2);
-    const x = Math.round(an.x);
-    const y = Math.round(an.y);
+  function drawHouse(x, y) {
+    if (tilesetLoaded) {
+      ctx.drawImage(tileset, 16, 520, 270, 220, x, y, 220, 180);
+    } else {
+      ctx.fillStyle = '#8f5529';
+      ctx.fillRect(x + 16, y + 50, 180, 120);
+      ctx.fillStyle = '#274952';
+      ctx.fillRect(x + 10, y, 192, 56);
+    }
+  }
 
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(dir, 1);
+  function drawGreenhouse(x, y) {
+    if (tilesetLoaded) {
+      ctx.drawImage(tileset, 320, 520, 175, 230, x, y, 170, 200);
+    } else {
+      ctx.fillStyle = '#4c7c96';
+      ctx.fillRect(x, y, 160, 180);
+    }
+  }
 
-    if (an.kind === 'chicken') {
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.fillRect(-9, 6, 18, 5);
-      ctx.fillStyle = '#e09f3e';
-      ctx.fillRect(-5, 2 + legLift, 2, 5);
-      ctx.fillRect(3, 2 - legLift, 2, 5);
-      ctx.fillStyle = '#fffdf7';
-      ctx.fillRect(-9, -8, 17, 11);
-      ctx.strokeStyle = '#2b1d14';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-9, -8, 17, 11);
-      ctx.fillRect(3, -15, 8, 8);
-      ctx.fillStyle = '#e63946';
-      ctx.fillRect(5, -18, 4, 3);
-      ctx.fillStyle = '#f4a261';
-      ctx.fillRect(11, -12, 4, 3);
-      ctx.fillStyle = '#1d110a';
-      ctx.fillRect(8, -13, 2, 2);
-    } else if (an.kind === 'cow') {
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fillRect(-16, 8, 32, 6);
-      ctx.fillStyle = '#f8f9fa';
-      ctx.fillRect(-12, 2 + legLift, 4, 8);
-      ctx.fillRect(-5, 2 - legLift, 4, 8);
-      ctx.fillRect(5, 2 + legLift, 4, 8);
-      ctx.fillRect(11, 2 - legLift, 4, 8);
-      ctx.fillStyle = '#f8f9fa';
-      ctx.fillRect(-15, -13, 28, 16);
-      ctx.strokeStyle = '#1f1815';
-      ctx.lineWidth = 1.8;
-      ctx.strokeRect(-15, -13, 28, 16);
-      ctx.fillStyle = '#2b2623';
-      ctx.fillRect(-10, -10, 8, 6);
-      ctx.fillRect(2, -7, 7, 5);
-      ctx.fillStyle = '#f8f9fa';
-      ctx.fillRect(11, -17, 10, 11);
-      ctx.strokeRect(11, -17, 10, 11);
+  function drawTree(tr) {
+    if (tr.hp <= 0) return;
+    if (tilesetLoaded) {
+      if (tr.type === 'gold') {
+        ctx.drawImage(tileset, 885, 54, 95, 150, tr.x - 44, tr.y - 120, 90, 140);
+      } else {
+        ctx.drawImage(tileset, 785, 54, 95, 150, tr.x - 44, tr.y - 120, 90, 140);
+      }
+    } else {
+      ctx.fillStyle = '#5c3114';
+      ctx.fillRect(tr.x - 10, tr.y - 32, 20, 40);
+      ctx.fillStyle = tr.type === 'gold' ? '#d47c1e' : '#2e8740';
+      ctx.fillRect(tr.x - 36, tr.y - 88, 72, 60);
+    }
+  }
+
+  function drawCrop(p, r) {
+    if (!p.crop) return;
+    const progress = Math.min(1, (Date.now() - p.plantedAt) / 1000 / p.growSec);
+    if (tilesetLoaded) {
+      const sx = progress < 0.4 ? 505 : progress < 0.75 ? 555 : 605;
+      const sy = p.crop === 'strawberry' ? 125 : p.crop === 'pumpkin' ? 220 : 310;
+      ctx.drawImage(tileset, sx, sy, 35, 40, r.x, r.y - 6, r.w, r.h + 6);
+    } else {
+      ctx.font = progress >= 1 ? '22px serif' : '14px serif';
+      ctx.textAlign = 'center';
+      const icon = progress < 1 ? '🌱' : p.crop === 'strawberry' ? '🍓' : p.crop === 'pumpkin' ? '🎃' : '⭐';
+      ctx.fillText(icon, r.x + r.w / 2, r.y + r.h / 2 + 8);
+    }
+  }
+
+  function drawScarecrow(x, y) {
+    if (tilesetLoaded) {
+      ctx.drawImage(tileset, 720, 125, 36, 60, x - 18, y - 40, 36, 60);
+    } else {
+      ctx.fillStyle = '#8c5222';
+      ctx.fillRect(x - 2, y - 20, 4, 30);
       ctx.fillStyle = '#e9c46a';
-      ctx.fillRect(12, -20, 3, 3);
-      ctx.fillRect(18, -20, 3, 3);
-      ctx.fillStyle = '#1b1412';
-      ctx.fillRect(17, -14, 2, 2);
-    } else if (an.kind === 'cat') {
-      ctx.fillStyle = 'rgba(0,0,0,0.26)';
-      ctx.fillRect(-8, 6, 16, 4);
-      ctx.fillStyle = '#f4a261';
-      ctx.fillRect(-13, -7 + legLift, 5, 3);
-      ctx.fillRect(-15, -11 + legLift, 3, 5);
-      ctx.fillRect(-8, -5, 15, 10);
-      ctx.strokeStyle = '#26170d';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(-8, -5, 15, 10);
-      ctx.fillRect(2, -13, 9, 8);
-      ctx.strokeRect(2, -13, 9, 8);
-      ctx.fillRect(3, -16, 3, 3);
-      ctx.fillRect(8, -16, 3, 3);
-      ctx.fillStyle = '#1a0f0a';
-      ctx.fillRect(7, -11, 2, 2);
-    }
-
-    ctx.restore();
-  }
-
-  function drawGrassTuft(g, t) {
-    const sway = Math.round(Math.sin(t * 0.0028 + g.x) * 1.5);
-    ctx.fillStyle = '#2d5c10';
-    ctx.fillRect(g.x - 4, g.y - 4, 2, 7);
-    ctx.fillRect(g.x + 3, g.y - 3, 2, 6);
-    ctx.fillStyle = '#82d448';
-    ctx.fillRect(g.x - 1 + sway, g.y - 7, 2, 9);
-    ctx.fillRect(g.x + 1 + sway, g.y - 5, 2, 7);
-  }
-
-  function drawHouseFromAtlas128(x, y, t) {
-    ctx.fillStyle = 'rgba(12, 24, 8, 0.36)';
-    ctx.fillRect(x + 14, y + 150, 174, 16);
-
-    ctx.drawImage(atlas128, 0, 0, 64, 64, x, y, 200, 168);
-
-    const puffY = (t * 0.022) % 24;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.fillRect(x + 140, y - 4 - puffY, 10, 8);
-    ctx.fillRect(x + 147, y - 13 - puffY * 1.15, 8, 8);
-  }
-
-  function drawBushFromAtlas128(b, t) {
-    const sway = Math.round(Math.sin(t * 0.0025 + b.x) * 1.5);
-    ctx.fillStyle = 'rgba(12, 24, 8, 0.28)';
-    ctx.fillRect(b.x - 18, b.y + 8, 36, 8);
-    ctx.drawImage(atlas128, 0, 64, 32, 32, b.x - 20 + sway, b.y - 22, 40, 40);
-  }
-
-  function drawFlowersFromAtlas128(fl, t) {
-    const sway = Math.round(Math.sin(t * 0.003 + fl.y) * 1.5);
-    ctx.drawImage(atlas128, 32, 64, 32, 32, fl.x - 16 + sway, fl.y - 18, 34, 34);
-  }
-
-  function drawStall(st) {
-    const discovered = state.foundStalls.includes(st.id);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.fillRect(st.x - 34, st.y + 12, 68, 10);
-
-    ctx.fillStyle = '#8c5222';
-    ctx.fillRect(st.x - 32, st.y - 12, 64, 24);
-    ctx.fillStyle = '#633714';
-    ctx.fillRect(st.x - 28, st.y - 2, 56, 4);
-    ctx.strokeStyle = '#261205';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(st.x - 32, st.y - 12, 64, 24);
-
-    ctx.fillStyle = discovered ? st.awning : '#5a5366';
-    ctx.fillRect(st.x - 36, st.y - 35, 72, 23);
-    ctx.strokeRect(st.x - 36, st.y - 35, 72, 23);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.fillRect(st.x - 24, st.y - 35, 10, 23);
-    ctx.fillRect(st.x, st.y - 35, 10, 23);
-    ctx.fillRect(st.x + 20, st.y - 35, 10, 23);
-
-    ctx.fillStyle = discovered ? '#ffe8a3' : '#dcd4eb';
-    ctx.font = '16px "VT323", monospace';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#150c20';
-    ctx.lineWidth = 3;
-    const label = discovered ? st.name : `❓ Лавка (${st.zone})`;
-    ctx.strokeText(label, st.x, st.y - 42);
-    ctx.fillText(label, st.x, st.y - 42);
-  }
-
-  function drawCharacter(x, y, coat, hair, hatColor = null, bob = 0) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-    ctx.fillRect(x - 12, y + 6, 24, 6);
-
-    ctx.fillStyle = '#232e42';
-    ctx.fillRect(x - 8, y - 4 + bob, 6, 10);
-    ctx.fillRect(x + 2, y - 4 + bob, 6, 10);
-
-    ctx.fillStyle = coat;
-    ctx.fillRect(x - 11, y - 20 + bob, 22, 17);
-    ctx.strokeStyle = '#140b1a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x - 11, y - 20 + bob, 22, 17);
-
-    ctx.fillStyle = '#ffdbac';
-    ctx.fillRect(x - 9, y - 35 + bob, 18, 15);
-    ctx.strokeRect(x - 9, y - 35 + bob, 18, 15);
-
-    ctx.fillStyle = '#110917';
-    ctx.fillRect(x - 5, y - 28 + bob, 3, 4);
-    ctx.fillRect(x + 2, y - 28 + bob, 3, 4);
-
-    ctx.fillStyle = hair;
-    ctx.fillRect(x - 9, y - 37 + bob, 18, 5);
-
-    if (hatColor) {
-      ctx.fillStyle = hatColor;
-      ctx.fillRect(x - 15, y - 39 + bob, 30, 4);
-      ctx.fillRect(x - 9, y - 45 + bob, 18, 6);
-      ctx.strokeRect(x - 15, y - 39 + bob, 30, 4);
+      ctx.fillRect(x - 6, y - 25, 12, 8);
     }
   }
 
+  function drawAnimal(an) {
+    if (tilesetLoaded) {
+      if (an.kind === 'chicken') {
+        ctx.drawImage(tileset, 555, 875, 45, 45, an.x - 20, an.y - 20, 36, 36);
+      } else if (an.kind === 'cow') {
+        ctx.drawImage(tileset, 615, 870, 80, 50, an.x - 36, an.y - 22, 68, 44);
+      } else if (an.kind === 'cat') {
+        ctx.drawImage(tileset, 715, 875, 50, 45, an.x - 22, an.y - 20, 40, 36);
+      }
+    } else {
+      ctx.fillStyle = an.kind === 'cow' ? '#f8f9fa' : '#ffd166';
+      ctx.fillRect(an.x - 12, an.y - 12, 24, 20);
+    }
+  }
+
+  function drawPlayer() {
+    if (tilesetLoaded) {
+      ctx.drawImage(tileset, 792, 868, 32, 50, player.x - 18, player.y - 42, 36, 52);
+    } else {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(player.x - 12, player.y - 30, 24, 30);
+    }
+  }
+
+  function drawWhiteFence(fp) {
+    if (tilesetLoaded) {
+      ctx.drawImage(tileset, 525, 455, 24, 24, fp.x, fp.y, 28, 28);
+    } else {
+      ctx.fillStyle = '#eef4f2';
+      ctx.fillRect(fp.x + 8, fp.y, 8, 22);
+    }
+  }
+
+  // === ГЛАВНЫЙ ЦИКЛ ===
   function renderFarm(t = 0) {
     if (!canvas.width || !canvas.height) window.resizeFarm();
     ctx.imageSmoothingEnabled = false;
@@ -1145,25 +699,12 @@
     ctx.save();
     ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-    // Слой 0: Земля, дорожки и река
-    ctx.drawImage(layer0Ground, 0, 0);
+    drawGroundAndRiver(t);
 
-    // Блики на воде
-    const wave = Math.sin(t * 0.003) * 10;
-    ctx.fillStyle = 'rgba(235, 250, 255, 0.38)';
-    for (let wy = 70; wy < WORLD_H - 60; wy += 95) {
-      ctx.fillRect(55 + wave, wy, 44, 4);
-      ctx.fillRect(115 - wave, wy + 42, 36, 4);
-    }
+    drawHouse(455, 175);
+    drawGreenhouse(965, 185);
 
-    // Слой 1: Причал, тени деревьев и белые заборчики
-    ctx.drawImage(layer1Structures, 0, 0);
-
-    // Слой 2: Растительность, грядки, пугало, постройки и лавки
-    grassTufts.forEach((g) => drawGrassTuft(g, t));
-    drawHouseFromAtlas128(455, 175, t);
-    drawGreenhouseRight(965, 185);
-
+    // Ящик сбыта
     ctx.fillStyle = '#241205';
     ctx.fillRect(661, 336, 44, 40);
     ctx.fillStyle = '#9c5a26';
@@ -1171,6 +712,7 @@
     ctx.fillStyle = '#ffd166';
     ctx.fillRect(679, 352, 8, 8);
 
+    // Грядки
     for (let i = 0; i < state.plotsCount; i++) {
       const r = getPlotRect(i);
       const p = state.plots[i];
@@ -1179,44 +721,67 @@
       ctx.strokeStyle = '#3b220d';
       ctx.lineWidth = 2;
       ctx.strokeRect(r.x, r.y, r.w, r.h);
-
-      if (p.crop) {
-        const progress = Math.min(1, (Date.now() - p.plantedAt) / 1000 / p.growSec);
-        ctx.font = progress >= 1 ? '21px serif' : '14px serif';
-        ctx.textAlign = 'center';
-        const icon = progress < 1 ? '🌱' : p.crop === 'strawberry' ? '🍓' : p.crop === 'pumpkin' ? '🎃' : '⭐';
-        ctx.fillText(icon, r.x + r.w / 2, r.y + r.h / 2 + 6);
-      }
+      drawCrop(p, r);
     }
     drawScarecrow(670, 535);
 
-    flowerClusters.forEach((fl) => drawFlowersFromAtlas128(fl, t));
-    bushes.forEach((b) => drawBushFromAtlas128(b, t));
-    stalls.forEach((st) => drawStall(st));
+    whiteFences.forEach(drawWhiteFence);
+
+    bushes.forEach((b) => {
+      if (tilesetLoaded) {
+        const sx = b.kind === 'bush' ? 785 : 820;
+        ctx.drawImage(tileset, sx, 385, 32, 32, b.x - 16, b.y - 16, 32, 32);
+      } else {
+        ctx.fillStyle = '#2e8740';
+        ctx.fillRect(b.x - 12, b.y - 12, 24, 24);
+      }
+    });
+
+    stalls.forEach((st) => {
+      const discovered = state.foundStalls.includes(st.id);
+      ctx.fillStyle = '#8c5222';
+      ctx.fillRect(st.x - 32, st.y - 12, 64, 24);
+      ctx.fillStyle = discovered ? st.awning : '#5a5366';
+      ctx.fillRect(st.x - 36, st.y - 35, 72, 23);
+      ctx.strokeStyle = '#261205';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(st.x - 36, st.y - 35, 72, 23);
+
+      ctx.fillStyle = discovered ? '#ffe8a3' : '#dcd4eb';
+      ctx.font = '16px "VT323", monospace';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#150c20';
+      ctx.lineWidth = 3;
+      const label = discovered ? st.name : `❓ Лавка (${st.zone})`;
+      ctx.strokeText(label, st.x, st.y - 42);
+      ctx.fillText(label, st.x, st.y - 42);
+    });
 
     rocks.forEach((rk) => {
       if (rk.hp <= 0) return;
-      ctx.fillStyle = '#6c757d';
-      ctx.fillRect(rk.x - 18, rk.y - 14, 36, 28);
-      ctx.strokeStyle = '#2b3035';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(rk.x - 18, rk.y - 14, 36, 28);
-      ctx.fillStyle = '#e07a5f';
-      ctx.fillRect(rk.x - 4, rk.y - 4, 8, 8);
+      if (tilesetLoaded) {
+        ctx.drawImage(tileset, 905, 385, 32, 32, rk.x - 16, rk.y - 16, 32, 32);
+      } else {
+        ctx.fillStyle = '#6c757d';
+        ctx.fillRect(rk.x - 16, rk.y - 16, 32, 32);
+      }
     });
 
-    // Слой 3: Животные, NPC и игрок
     animals.forEach((an) => {
       an.x += an.vx;
       an.y += an.vy;
-      an.step += 0.14;
       if (an.x < 310 || an.x > 515) an.vx *= -1;
       if (an.y < 365 || an.y > 580) an.vy *= -1;
-      drawPixelAnimal(an);
+      drawAnimal(an);
     });
 
     npcs.forEach((npc) => {
-      drawCharacter(npc.x, npc.y, npc.coat, npc.hair);
+      if (tilesetLoaded) {
+        ctx.drawImage(tileset, 840, 868, 32, 50, npc.x - 18, npc.y - 42, 36, 52);
+      } else {
+        ctx.fillStyle = npc.coat;
+        ctx.fillRect(npc.x - 12, npc.y - 28, 24, 28);
+      }
       ctx.fillStyle = '#fff';
       ctx.font = '16px "VT323", monospace';
       ctx.textAlign = 'center';
@@ -1226,33 +791,12 @@
       ctx.fillText(npc.name, npc.x, npc.y - 44);
     });
 
-    const bob = moving ? Math.sin(player.frame) * 3 : 0;
-    drawCharacter(player.x, player.y, '#1d4ed8', '#eab308', '#facc15', bob);
-
-    // Слой 4: Верхние пышные кроны деревьев и летающие лепестки/листья
-    ctx.drawImage(layer4Canopies, 0, 0);
-
-    for (const p of ambientParticles) {
-      p.x += p.vx + Math.sin(t * 0.002 + p.phase) * 0.35;
-      p.y += p.vy;
-      if (p.x > WORLD_W - 40) p.x = RIVER_LEFT_W + 30;
-      if (p.y > WORLD_H - 40) p.y = 140;
-      ctx.fillStyle = p.isPetal ? '#ff9ebb' : '#65c957';
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), 4, 3);
-    }
-
-    FARM_EXTENSIONS.run('render', { ctx, t, player, cam, state });
+    drawPlayer();
+    trees.forEach(drawTree);
 
     ctx.restore();
     requestAnimationFrame(renderFarm);
   }
-
-  const api = {
-    getState: () => state,
-    save: saveFarm,
-    toast: showToast,
-    openJournal: openJournalModal
-  };
 
   saveFarm();
   renderHotbar();
