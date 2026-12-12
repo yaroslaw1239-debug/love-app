@@ -448,3 +448,13 @@ html, body {
 }
 
 .admin-actions button { flex: 1; font-size: 10px; }
+#canvas-2048 {
+  border: 5px solid var(--wood-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+  background: #2b1d3d;
+  transition: transform 0.12s ease-out;
+}
+
+#canvas-2048.pulse {
+  transform: scale(1.02);
+}

@@ -292,10 +292,11 @@ document.getElementById('btn-effect').addEventListener('click', (e) => {
   e.target.textContent = effectIcons[next];
 });
 
-// === ЭКРАН 2: ИГРА 2048 С РАЗНОЦВЕТНЫМИ СЕРДЕЧКАМИ ===
+// === ЭКРАН 2: ПЛАВНАЯ ИГРА 2048 С РАЗНОЦВЕТНЫМИ СЕРДЕЧКАМИ ===
 const c2048 = document.getElementById('canvas-2048');
 const ctx2048 = c2048.getContext('2d');
 let grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+let visualTiles = []; // { val, r, c, visR, visC, scale, targetScale }
 let score2048 = 0;
 let best2048 = Number(localStorage.getItem('best_2048') || 0);
 document.getElementById('best-2048').textContent = best2048;
@@ -319,7 +320,30 @@ function resize2048() {
   const size = Math.min(wrap.clientWidth - 12, wrap.clientHeight - 12, 420);
   c2048.width = size;
   c2048.height = size;
-  draw2048();
+}
+
+function syncVisualTiles(mergedCoords = new Set(), spawnedCoord = null) {
+  const nextTiles = [];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const val = grid[r][c];
+      if (!val) continue;
+      const key = `${r},${c}`;
+      const existing = visualTiles.find((t) => t.r === r && t.c === c);
+      const isMerged = mergedCoords.has(key);
+      const isSpawned = spawnedCoord === key;
+      nextTiles.push({
+        val,
+        r,
+        c,
+        visR: existing ? existing.visR : r,
+        visC: existing ? existing.visC : c,
+        scale: isSpawned ? 0.35 : isMerged ? 1.22 : existing ? existing.scale : 1,
+        targetScale: 1
+      });
+    }
+  }
+  visualTiles = nextTiles;
 }
 
 function addRandomTile() {
@@ -329,18 +353,20 @@ function addRandomTile() {
       if (grid[r][c] === 0) empty.push([r, c]);
     }
   }
-  if (!empty.length) return;
+  if (!empty.length) return null;
   const [r, c] = empty[Math.floor(Math.random() * empty.length)];
   grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+  return `${r},${c}`;
 }
 
 function reset2048() {
   grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+  visualTiles = [];
   score2048 = 0;
   document.getElementById('score-2048').textContent = '0';
-  addRandomTile();
-  addRandomTile();
-  draw2048();
+  const s1 = addRandomTile();
+  const s2 = addRandomTile();
+  syncVisualTiles(new Set(), s2 || s1);
 }
 
 function drawBigPixelHeart(ctx, cx, cy, size, fill) {
@@ -378,85 +404,152 @@ function drawBigPixelHeart(ctx, cx, cy, size, fill) {
   ctx.fillRect(startX + 2 * px, startY + 1 * px, px, px);
 }
 
-function draw2048() {
+function loop2048() {
   const S = c2048.width;
-  if (!S) return;
-  const pad = 10;
-  const cell = (S - pad * 5) / 4;
+  if (S) {
+    const pad = 10;
+    const cell = (S - pad * 5) / 4;
 
-  ctx2048.fillStyle = '#241735';
-  ctx2048.fillRect(0, 0, S, S);
+    ctx2048.fillStyle = '#241735';
+    ctx2048.fillRect(0, 0, S, S);
 
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const x = pad + c * (cell + pad);
-      const y = pad + r * (cell + pad);
-
-      ctx2048.fillStyle = '#382552';
-      ctx2048.fillRect(x, y, cell, cell);
-      ctx2048.strokeStyle = '#533878';
-      ctx2048.lineWidth = 3;
-      ctx2048.strokeRect(x, y, cell, cell);
-
-      const val = grid[r][c];
-      if (val > 0) {
-        const color = HEART_COLORS[val] || '#ffbe0b';
-        drawBigPixelHeart(ctx2048, x + cell / 2, y + cell / 2, cell * 0.85, color);
-
-        ctx2048.fillStyle = '#ffffff';
-        ctx2048.font = `bold ${val >= 1024 ? 13 : 16}px "Press Start 2P", monospace`;
-        ctx2048.textAlign = 'center';
-        ctx2048.textBaseline = 'middle';
-        ctx2048.strokeStyle = '#14081f';
-        ctx2048.lineWidth = 4;
-        ctx2048.strokeText(String(val), x + cell / 2, y + cell / 2 + 2);
-        ctx2048.fillText(String(val), x + cell / 2, y + cell / 2 + 2);
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const x = pad + c * (cell + pad);
+        const y = pad + r * (cell + pad);
+        ctx2048.fillStyle = '#382552';
+        ctx2048.fillRect(x, y, cell, cell);
+        ctx2048.strokeStyle = '#533878';
+        ctx2048.lineWidth = 3;
+        ctx2048.strokeRect(x, y, cell, cell);
       }
     }
-  }
-}
 
-function slideRow(row) {
-  let arr = row.filter((v) => v !== 0);
-  for (let i = 0; i < arr.length - 1; i++) {
-    if (arr[i] === arr[i + 1]) {
-      arr[i] *= 2;
-      score2048 += arr[i];
-      arr[i + 1] = 0;
+    // Плавная доводка координат и масштаба
+    for (const tile of visualTiles) {
+      tile.visR += (tile.r - tile.visR) * 0.34;
+      tile.visC += (tile.c - tile.visC) * 0.34;
+      tile.scale += (tile.targetScale - tile.scale) * 0.25;
+
+      const cx = pad + tile.visC * (cell + pad) + cell / 2;
+      const cy = pad + tile.visR * (cell + pad) + cell / 2;
+      const color = HEART_COLORS[tile.val] || '#ffbe0b';
+
+      ctx2048.save();
+      ctx2048.translate(cx, cy);
+      ctx2048.scale(tile.scale, tile.scale);
+      drawBigPixelHeart(ctx2048, 0, 0, cell * 0.85, color);
+
+      ctx2048.fillStyle = '#ffffff';
+      ctx2048.font = `bold ${tile.val >= 1024 ? 13 : 16}px "Press Start 2P", monospace`;
+      ctx2048.textAlign = 'center';
+      ctx2048.textBaseline = 'middle';
+      ctx2048.strokeStyle = '#14081f';
+      ctx2048.lineWidth = 4;
+      ctx2048.strokeText(String(tile.val), 0, 2);
+      ctx2048.fillText(String(tile.val), 0, 2);
+      ctx2048.restore();
     }
   }
-  arr = arr.filter((v) => v !== 0);
-  while (arr.length < 4) arr.push(0);
-  return arr;
+  requestAnimationFrame(loop2048);
+}
+
+function slideRowWithMerge(row, rowIndex, isVertical, colIndex, mergedSet) {
+  const nonZero = [];
+  for (let i = 0; i < 4; i++) {
+    if (row[i] !== 0) {
+      const prevTile = visualTiles.find((t) => (isVertical ? (t.c === colIndex && t.r === i) : (t.r === rowIndex && t.c === i)));
+      nonZero.push({
+        val: row[i],
+        visR: prevTile ? prevTile.visR : (isVertical ? i : rowIndex),
+        visC: prevTile ? prevTile.visC : (isVertical ? colIndex : i)
+      });
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < nonZero.length; i++) {
+    if (i < nonZero.length - 1 && nonZero[i].val === nonZero[i + 1].val) {
+      const mergedVal = nonZero[i].val * 2;
+      score2048 += mergedVal;
+      const targetIdx = out.length;
+      const key = isVertical ? `${targetIdx},${colIndex}` : `${rowIndex},${targetIdx}`;
+      mergedSet.add(key);
+      out.push({ val: mergedVal, visR: nonZero[i].visR, visC: nonZero[i].visC });
+      i++;
+    } else {
+      out.push(nonZero[i]);
+    }
+  }
+
+  while (out.length < 4) out.push({ val: 0, visR: 0, visC: 0 });
+  return out;
 }
 
 function move2048(dir) {
   const prev = JSON.stringify(grid);
+  const mergedSet = new Set();
+
   if (dir === 'left') {
-    for (let r = 0; r < 4; r++) grid[r] = slideRow(grid[r]);
+    for (let r = 0; r < 4; r++) {
+      const res = slideRowWithMerge(grid[r], r, false, 0, mergedSet);
+      grid[r] = res.map((x) => x.val);
+      res.forEach((item, c) => {
+        if (item.val) {
+          const match = visualTiles.find((t) => Math.round(t.visR) === item.r && Math.round(t.visC) === item.c) || item;
+          match.r = r;
+          match.c = c;
+        }
+      });
+    }
   } else if (dir === 'right') {
-    for (let r = 0; r < 4; r++) grid[r] = slideRow([...grid[r]].reverse()).reverse();
+    for (let r = 0; r < 4; r++) {
+      const rev = [...grid[r]].reverse();
+      const res = slideRowWithMerge(rev, r, false, 0, new Set());
+      const finalRow = res.map((x) => x.val).reverse();
+      grid[r] = finalRow;
+      res.forEach((item, idx) => {
+        const c = 3 - idx;
+        if (item.val && `${r},${c}`) {
+          if (idx < res.length - 1 && rev[idx] === rev[idx + 1]) mergedSet.add(`${r},${c}`);
+        }
+      });
+    }
   } else if (dir === 'up') {
     for (let c = 0; c < 4; c++) {
-      const col = slideRow([grid[0][c], grid[1][c], grid[2][c], grid[3][c]]);
-      for (let r = 0; r < 4; r++) grid[r][c] = col[r];
+      const col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+      const res = slideRowWithMerge(col, 0, true, c, mergedSet);
+      for (let r = 0; r < 4; r++) grid[r][c] = res[r].val;
     }
   } else if (dir === 'down') {
     for (let c = 0; c < 4; c++) {
-      const col = slideRow([grid[3][c], grid[2][c], grid[1][c], grid[0][c]]).reverse();
-      for (let r = 0; r < 4; r++) grid[r][c] = col[r];
+      const col = [grid[3][c], grid[2][c], grid[1][c], grid[0][c]];
+      const res = slideRowWithMerge(col, 0, true, c, new Set());
+      for (let r = 0; r < 4; r++) {
+        const val = res[3 - r].val;
+        grid[r][c] = val;
+      }
+      for (let idx = 0; idx < 3; idx++) {
+        if (col[idx] !== 0 && col[idx] === col[idx + 1]) {
+          mergedSet.add(`${3 - idx},${c}`);
+        }
+      }
     }
   }
 
   if (JSON.stringify(grid) !== prev) {
-    addRandomTile();
+    const spawned = addRandomTile();
+    syncVisualTiles(mergedSet, spawned);
     document.getElementById('score-2048').textContent = score2048;
     if (score2048 > best2048) {
       best2048 = score2048;
       localStorage.setItem('best_2048', best2048);
       document.getElementById('best-2048').textContent = best2048;
     }
-    draw2048();
+    if (mergedSet.size > 0) {
+      c2048.classList.add('pulse');
+      setTimeout(() => c2048.classList.remove('pulse'), 120);
+    }
   }
 }
 
@@ -483,7 +576,13 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') move2048('down');
 });
 
-document.getElementById('btn-reset-2048').addEventListener('click', reset2048);
+document.getElementById('btn-reset-2048').addEventListener('click', () => {
+  reset2048();
+});
+
+resize2048();
+reset2048();
+requestAnimationFrame(loop2048);
 
 // === СКРЫТЫЙ РЕДАКТОР (5 ТАПОВ ПО ЛУНЕ -> PIN 1234) ===
 let moonTaps = 0, moonTimer = null;
