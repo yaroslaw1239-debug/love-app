@@ -63,7 +63,7 @@
   }
 
   const WORLD_W = 1600, WORLD_H = 1200;
-  const player = { x: 420, y: 420, speed: 3.2, dir: 'down', frame: 0 };
+  const player = { x: 420, y: 420, speed: 3.4, frame: 0 };
 
   const trees = [
     { x: 160, y: 260, hp: 3, maxHp: 3, type: 'oak' },
@@ -81,9 +81,9 @@
   ];
 
   const npcs = [
-    { id: 'pierre', name: 'Торговец Пьер', x: 860, y: 290, color: '#2b59c3' },
-    { id: 'clint', name: 'Кузнец Клинт', x: 1020, y: 290, color: '#8d5524' },
-    { id: 'girl', name: 'Любимая ❤️', x: 640, y: 640, color: '#ff4d8d' }
+    { id: 'pierre', name: 'Торговец Пьер', x: 860, y: 290, coat: '#2b59c3', hair: '#5c3822' },
+    { id: 'clint', name: 'Кузнец Клинт', x: 1020, y: 290, coat: '#7a4419', hair: '#2b1d0e' },
+    { id: 'girl', name: 'Любимая ❤️', x: 640, y: 640, coat: '#ff4d8d', hair: '#d97736' }
   ];
 
   const animals = [
@@ -99,7 +99,6 @@
     return { x: 480 + col * 52, y: 440 + row * 52, w: 46, h: 46 };
   }
 
-  // Управление
   let joyX = 0, joyY = 0;
   const joyZone = document.getElementById('joy-zone');
   const joyKnob = document.getElementById('joy-knob');
@@ -272,13 +271,11 @@
     canvas.height = sec.clientHeight;
   };
 
-  // === ЧИСТЫЕ 16-БИТНЫЕ ТЕКСТУРЫ БЕЗ ВЫРЕЗОК ИЗ СПРАЙТ-ЛИСТА ===
   function drawFarmHouse(x, y, t) {
-    // Тень под домиком
     ctx.fillStyle = 'rgba(20, 40, 15, 0.28)';
     ctx.fillRect(x + 8, y + 148, 184, 18);
 
-    // Дымоход и лёгкий пиксельный дым
+    // Дымоход и дым
     ctx.fillStyle = '#6c757d';
     ctx.fillRect(x + 136, y + 8, 22, 42);
     ctx.fillStyle = '#495057';
@@ -288,7 +285,7 @@
     ctx.fillRect(x + 142, y - 8 - puffY, 10, 8);
     ctx.fillRect(x + 148, y - 16 - puffY * 1.2, 8, 8);
 
-    // Стены дома из дерева
+    // Стены
     ctx.fillStyle = '#c68642';
     ctx.fillRect(x + 16, y + 74, 168, 76);
     ctx.fillStyle = '#a86b2d';
@@ -296,7 +293,7 @@
       ctx.fillRect(x + 16, sy, 168, 2);
     }
 
-    // Крыша с черепицей
+    // Крыша
     ctx.fillStyle = '#b84a27';
     ctx.beginPath();
     ctx.moveTo(x + 4, y + 78);
@@ -304,16 +301,9 @@
     ctx.lineTo(x + 196, y + 78);
     ctx.closePath();
     ctx.fill();
-
     ctx.strokeStyle = '#6e2510';
     ctx.lineWidth = 4;
     ctx.stroke();
-
-    // Полосы черепицы
-    ctx.fillStyle = '#8f3318';
-    for (let ry = y + 36; ry < y + 74; ry += 10) {
-      ctx.fillRect(x + 36, ry, 128, 3);
-    }
 
     // Дверь и крыльцо
     ctx.fillStyle = '#6b3e18';
@@ -323,7 +313,7 @@
     ctx.fillStyle = '#8d5524';
     ctx.fillRect(x + 76, y + 148, 48, 8);
 
-    // Тёплые окошки
+    // Окна
     [x + 34, x + 130].forEach((wx) => {
       ctx.fillStyle = '#4a2c11';
       ctx.fillRect(wx, y + 98, 36, 32);
@@ -336,17 +326,14 @@
   }
 
   function drawPixelTree(tr, t) {
-    // Тень
     ctx.fillStyle = 'rgba(20, 40, 15, 0.25)';
     ctx.fillRect(tr.x - 24, tr.y + 6, 48, 12);
 
-    // Ствол
     ctx.fillStyle = '#6b3e18';
     ctx.fillRect(tr.x - 9, tr.y - 24, 18, 34);
     ctx.fillStyle = '#4a290e';
     ctx.fillRect(tr.x - 9, tr.y - 24, 5, 34);
 
-    // Крона (дуб или сакура)
     const sway = Math.round(Math.sin(t * 0.002 + tr.x) * 2);
     const mainCol = tr.type === 'sakura' ? '#ff9ebb' : '#2d7a3e';
     const hiCol = tr.type === 'sakura' ? '#ffc2d4' : '#4ca64c';
@@ -362,6 +349,34 @@
     ctx.fillRect(tr.x - 16 + sway, tr.y - 80, 20, 8);
   }
 
+  function drawCharacter(x, y, coat, hair, hatColor = null, bob = 0) {
+    // Тень
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillRect(x - 12, y + 6, 24, 6);
+    // Ноги
+    ctx.fillStyle = '#2d3748';
+    ctx.fillRect(x - 8, y - 4 + bob, 6, 10);
+    ctx.fillRect(x + 2, y - 4 + bob, 6, 10);
+    // Тело
+    ctx.fillStyle = coat;
+    ctx.fillRect(x - 11, y - 20 + bob, 22, 17);
+    // Голова
+    ctx.fillStyle = '#ffdbac';
+    ctx.fillRect(x - 9, y - 35 + bob, 18, 15);
+    // Глаза
+    ctx.fillStyle = '#1a1228';
+    ctx.fillRect(x - 5, y - 28 + bob, 3, 4);
+    ctx.fillRect(x + 2, y - 28 + bob, 3, 4);
+    // Волосы / шляпа
+    ctx.fillStyle = hair;
+    ctx.fillRect(x - 9, y - 37 + bob, 18, 5);
+    if (hatColor) {
+      ctx.fillStyle = hatColor;
+      ctx.fillRect(x - 14, y - 39 + bob, 28, 4);
+      ctx.fillRect(x - 9, y - 45 + bob, 18, 6);
+    }
+  }
+
   function renderFarm(t = 0) {
     if (!canvas.width) window.resizeFarm();
     ctx.imageSmoothingEnabled = false;
@@ -375,7 +390,7 @@
     if (mx || my) {
       player.x = Math.max(80, Math.min(WORLD_W - 80, player.x + mx * player.speed));
       player.y = Math.max(120, Math.min(WORLD_H - 80, player.y + my * player.speed));
-      player.frame += 0.15;
+      player.frame += 0.18;
     }
 
     const camX = Math.max(0, Math.min(WORLD_W - canvas.width, player.x - canvas.width / 2));
@@ -384,7 +399,6 @@
     ctx.save();
     ctx.translate(-Math.round(camX), -Math.round(camY));
 
-    // Травяной покров
     for (let y = 0; y < WORLD_H; y += 48) {
       for (let x = 0; x < WORLD_W; x += 48) {
         ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#5ea832' : '#569c2c';
@@ -395,21 +409,20 @@
       }
     }
 
-    // Тропинки и площадь
     ctx.fillStyle = '#d9a760';
     ctx.fillRect(380, 380, 520, 44);
     ctx.fillRect(860, 240, 48, 220);
     ctx.fillStyle = '#9e9589';
     ctx.fillRect(820, 220, 260, 120);
 
-    // Речка внизу карты
     ctx.fillStyle = '#2b7bbb';
     ctx.fillRect(0, 960, WORLD_W, 240);
     ctx.fillStyle = '#6ec1ff';
     ctx.fillRect(0, 960, WORLD_W, 10);
 
-    // Домик и ящик сбыта
     drawFarmHouse(360, 175, t);
+
+    // Ящик сбыта
     ctx.fillStyle = '#4a2810';
     ctx.fillRect(543, 328, 40, 36);
     ctx.fillStyle = '#9c5a26';
@@ -436,12 +449,10 @@
       }
     }
 
-    // Деревья
     trees.forEach((tr) => {
       if (tr.hp > 0) drawPixelTree(tr, t);
     });
 
-    // Камни руды
     rocks.forEach((rk) => {
       if (rk.hp <= 0) return;
       ctx.fillStyle = '#6c757d';
@@ -452,7 +463,6 @@
       ctx.fillRect(rk.x - 4, rk.y - 4, 8, 8);
     });
 
-    // Животные
     animals.forEach((an) => {
       an.x += an.vx;
       an.y += an.vy;
@@ -463,27 +473,16 @@
       ctx.fillText(an.type, an.x, an.y);
     });
 
-    // NPC
     npcs.forEach((npc) => {
-      ctx.fillStyle = npc.color;
-      ctx.fillRect(npc.x - 12, npc.y - 24, 24, 32);
-      ctx.fillStyle = '#ffdbac';
-      ctx.fillRect(npc.x - 10, npc.y - 38, 20, 16);
+      drawCharacter(npc.x, npc.y, npc.coat, npc.hair);
       ctx.fillStyle = '#fff';
       ctx.font = '16px "VT323", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(npc.name, npc.x, npc.y - 44);
+      ctx.fillText(npc.name, npc.x, npc.y - 46);
     });
 
-    // Фермер (игрок)
-    const bob = Math.sin(player.frame) * 3;
-    ctx.fillStyle = '#1d4ed8';
-    ctx.fillRect(player.x - 12, player.y - 22 + bob, 24, 28);
-    ctx.fillStyle = '#ffdbac';
-    ctx.fillRect(player.x - 10, player.y - 38 + bob, 20, 16);
-    ctx.fillStyle = '#eab308';
-    ctx.fillRect(player.x - 16, player.y - 42 + bob, 32, 6);
-    ctx.fillRect(player.x - 10, player.y - 48 + bob, 20, 6);
+    const bob = (mx || my) ? Math.sin(player.frame) * 3 : 0;
+    drawCharacter(player.x, player.y, '#1d4ed8', '#eab308', '#facc15', bob);
 
     ctx.restore();
     requestAnimationFrame(renderFarm);
