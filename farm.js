@@ -180,7 +180,7 @@
     });
   }
 
-  // === УЮТНЫЙ 16-БИТНЫЙ АТЛАС 128x128 В СТИЛЕ STARDEW VALLEY ===
+  // === 16-БИТНЫЙ АТЛАС 128x128 ===
   const atlas128 = document.createElement('canvas');
   atlas128.width = 128;
   atlas128.height = 128;
@@ -217,7 +217,7 @@
   function buildStardewAtlas128() {
     aCtx.clearRect(0, 0, 128, 128);
 
-    // 1. Кирпичный домик с крышей и трубой (0..63, 0..63)
+    // 1. Кирпичный домик с детальной крышей (0..63, 0..63)
     px(45, 3, 10, 15, '#8a3722');
     px(43, 1, 14, 3, '#3c485e');
     px(46, 5, 3, 2, '#b55136');
@@ -304,7 +304,7 @@
       hi: '#ffd9e8'
     });
 
-    // 4. Тёплая трава в стиле Stardew Valley (64..95, 32..63)
+    // 4. Тёплая трава (64..95, 32..63)
     px(64, 32, 32, 32, '#63ad34');
     px(66, 35, 4, 2, '#4c8f23');
     px(79, 38, 5, 2, '#4c8f23');
@@ -349,73 +349,69 @@
   }
   buildStardewAtlas128();
 
-  // === МИР, ЗАБОРЧИКИ, МОСТИК, ТАЙНЫЕ ЛАВКИ И АТМОСФЕРА ===
+  // === МИР, РАСТИТЕЛЬНОСТЬ, СПРАЙТЫ ЖИВОТНЫХ И ЛАВКИ ===
   const WORLD_W = 1600, WORLD_H = 1200;
   const RIVER_Y = 960;
   const BRIDGE_X = 740, BRIDGE_W = 120;
   const player = { x: 420, y: 420, speed: 3.7, frame: 0 };
   const cam = { x: 0, y: 0 };
 
-  // Координаты деревянных заборчиков вокруг огорода и усадьбы
   const fencePosts = [
-    // Верхняя линия забора у огорода (с проходом у тропинки)
     { x: 444, y: 422 }, { x: 476, y: 422 }, { x: 508, y: 422 },
     { x: 668, y: 422 }, { x: 700, y: 422 }, { x: 732, y: 422 },
-    // Нижняя линия забора у огорода
     { x: 444, y: 552 }, { x: 476, y: 552 }, { x: 508, y: 552 },
     { x: 540, y: 552 }, { x: 572, y: 552 }, { x: 604, y: 552 },
     { x: 636, y: 552 }, { x: 668, y: 552 }, { x: 700, y: 552 }, { x: 732, y: 552 },
-    // Левая линия забора
     { x: 444, y: 454 }, { x: 444, y: 486 }, { x: 444, y: 518 },
-    // Правая линия забора
     { x: 764, y: 454 }, { x: 764, y: 486 }, { x: 764, y: 518 }
   ];
 
+  // Плотный лес и зелень вокруг полян
   const trees = [
-    { x: 140, y: 230, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 245, y: 185, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 110, y: 460, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 170, y: 560, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 230, y: 730, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 320, y: 830, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 1120, y: 220, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 1290, y: 270, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 1360, y: 490, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 1180, y: 720, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 1420, y: 780, hp: 3, maxHp: 3, type: 'oak' }
+    { x: 110, y: 180, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 200, y: 165, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 295, y: 185, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 100, y: 310, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 130, y: 460, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 105, y: 610, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 185, y: 685, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 290, y: 720, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 140, y: 855, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 350, y: 865, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1090, y: 190, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 1200, y: 175, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1315, y: 215, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 1435, y: 270, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1270, y: 365, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 1395, y: 455, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1190, y: 530, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1165, y: 740, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 1295, y: 795, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1440, y: 750, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 960, y: 860, hp: 3, maxHp: 3, type: 'oak' }
   ];
 
   const bushes = [
-    { x: 120, y: 360 },
-    { x: 290, y: 280 },
-    { x: 140, y: 650 },
-    { x: 820, y: 460 },
-    { x: 1030, y: 420 },
-    { x: 1240, y: 380 },
-    { x: 1280, y: 710 },
-    { x: 920, y: 790 },
-    { x: 340, y: 620 },
-    { x: 980, y: 490 },
-    { x: 420, y: 840 },
-    { x: 650, y: 840 }
+    { x: 155, y: 350 }, { x: 245, y: 295 }, { x: 175, y: 500 },
+    { x: 265, y: 585 }, { x: 115, y: 740 }, { x: 280, y: 805 },
+    { x: 430, y: 830 }, { x: 580, y: 845 }, { x: 885, y: 825 },
+    { x: 1045, y: 765 }, { x: 1245, y: 695 }, { x: 1380, y: 610 },
+    { x: 1110, y: 390 }, { x: 1335, y: 325 }, { x: 835, y: 465 }
   ];
 
   const flowerClusters = [
-    { x: 310, y: 460 },
-    { x: 345, y: 520 },
-    { x: 205, y: 330 },
-    { x: 190, y: 620 },
-    { x: 290, y: 720 },
-    { x: 1150, y: 330 },
-    { x: 1210, y: 530 },
-    { x: 1060, y: 770 },
-    { x: 780, y: 760 },
-    { x: 520, y: 780 },
-    { x: 640, y: 510 },
-    { x: 1320, y: 410 },
-    { x: 480, y: 710 },
-    { x: 890, y: 660 }
+    { x: 315, y: 455 }, { x: 345, y: 525 }, { x: 215, y: 395 },
+    { x: 230, y: 635 }, { x: 340, y: 685 }, { x: 495, y: 765 },
+    { x: 635, y: 745 }, { x: 795, y: 725 }, { x: 935, y: 710 },
+    { x: 1030, y: 505 }, { x: 1175, y: 315 }, { x: 1265, y: 455 },
+    { x: 1355, y: 545 }, { x: 1095, y: 835 }, { x: 540, y: 635 }
   ];
+
+  // Пучки высокой травы для более плотной зелени
+  const grassTufts = Array.from({ length: 46 }, (_, i) => ({
+    x: 110 + ((i * 197) % (WORLD_W - 220)),
+    y: 165 + ((i * 149) % (RIVER_Y - 210))
+  }));
 
   const ambientParticles = Array.from({ length: 28 }, (_, i) => ({
     x: (i * 173) % WORLD_W,
@@ -445,10 +441,11 @@
     { id: 'clint', name: 'Клинт', x: 1070, y: 555, coat: '#7a4419', hair: '#2b1d0e' }
   ];
 
+  // Животные без эмодзи — отрисовываются кастомными пиксельными спрайтами
   const animals = [
-    { type: '🐔', x: 260, y: 470, vx: 0.35, vy: 0.16 },
-    { type: '🐄', x: 215, y: 525, vx: -0.22, vy: 0.14 },
-    { type: '🐈', x: 470, y: 375, vx: 0.4, vy: -0.16 }
+    { kind: 'chicken', x: 265, y: 470, vx: 0.35, vy: 0.16, step: 0 },
+    { kind: 'cow', x: 215, y: 535, vx: 0.24, vy: 0.12, step: 0 },
+    { kind: 'cat', x: 470, y: 375, vx: -0.4, vy: 0.16, step: 0 }
   ];
 
   function getPlotRect(i) {
@@ -747,6 +744,103 @@
     canvas.height = sec.clientHeight || window.innerHeight;
   };
 
+  // === КАСТОМНЫЕ ПИКСЕЛЬНЫЕ СПРАЙТЫ ЖИВОТНЫХ ===
+  function drawPixelAnimal(an) {
+    const dir = an.vx >= 0 ? 1 : -1;
+    const legLift = Math.round(Math.sin(an.step) * 2);
+    const x = Math.round(an.x);
+    const y = Math.round(an.y);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+
+    if (an.kind === 'chicken') {
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(-9, 6, 18, 5);
+      // Лапки
+      ctx.fillStyle = '#e09f3e';
+      ctx.fillRect(-5, 2 + legLift, 2, 5);
+      ctx.fillRect(3, 2 - legLift, 2, 5);
+      // Тело
+      ctx.fillStyle = '#fffdf7';
+      ctx.fillRect(-9, -8, 17, 11);
+      ctx.strokeStyle = '#2b1d14';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-9, -8, 17, 11);
+      // Голова, гребешок и клюв
+      ctx.fillRect(3, -15, 8, 8);
+      ctx.fillStyle = '#fffdf7';
+      ctx.fillRect(3, -15, 8, 8);
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(5, -18, 4, 3);
+      ctx.fillStyle = '#f4a261';
+      ctx.fillRect(11, -12, 4, 3);
+      ctx.fillStyle = '#1d110a';
+      ctx.fillRect(8, -13, 2, 2);
+    } else if (an.kind === 'cow') {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(-16, 8, 32, 6);
+      // Ноги
+      ctx.fillStyle = '#f8f9fa';
+      ctx.fillRect(-12, 2 + legLift, 4, 8);
+      ctx.fillRect(-5, 2 - legLift, 4, 8);
+      ctx.fillRect(5, 2 + legLift, 4, 8);
+      ctx.fillRect(11, 2 - legLift, 4, 8);
+      // Туловище с пятнами
+      ctx.fillStyle = '#f8f9fa';
+      ctx.fillRect(-15, -13, 28, 16);
+      ctx.strokeStyle = '#1f1815';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-15, -13, 28, 16);
+      ctx.fillStyle = '#2b2623';
+      ctx.fillRect(-10, -10, 8, 6);
+      ctx.fillRect(2, -7, 7, 5);
+      // Голова и рожки
+      ctx.fillStyle = '#f8f9fa';
+      ctx.fillRect(11, -17, 10, 11);
+      ctx.strokeRect(11, -17, 10, 11);
+      ctx.fillStyle = '#e9c46a';
+      ctx.fillRect(12, -20, 3, 3);
+      ctx.fillRect(18, -20, 3, 3);
+      ctx.fillStyle = '#1b1412';
+      ctx.fillRect(17, -14, 2, 2);
+    } else if (an.kind === 'cat') {
+      ctx.fillStyle = 'rgba(0,0,0,0.26)';
+      ctx.fillRect(-8, 6, 16, 4);
+      // Хвост
+      ctx.fillStyle = '#f4a261';
+      ctx.fillRect(-13, -7 + legLift, 5, 3);
+      ctx.fillRect(-15, -11 + legLift, 3, 5);
+      // Тело
+      ctx.fillStyle = '#f4a261';
+      ctx.fillRect(-8, -5, 15, 10);
+      ctx.strokeStyle = '#26170d';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-8, -5, 15, 10);
+      // Голова и ушки
+      ctx.fillStyle = '#f4a261';
+      ctx.fillRect(2, -13, 9, 8);
+      ctx.strokeRect(2, -13, 9, 8);
+      ctx.fillRect(3, -16, 3, 3);
+      ctx.fillRect(8, -16, 3, 3);
+      ctx.fillStyle = '#1a0f0a';
+      ctx.fillRect(7, -11, 2, 2);
+    }
+
+    ctx.restore();
+  }
+
+  function drawGrassTuft(g, t) {
+    const sway = Math.round(Math.sin(t * 0.0028 + g.x) * 1.5);
+    ctx.fillStyle = '#3f851e';
+    ctx.fillRect(g.x - 4, g.y - 3, 2, 6);
+    ctx.fillRect(g.x + 3, g.y - 2, 2, 5);
+    ctx.fillStyle = '#82d448';
+    ctx.fillRect(g.x - 1 + sway, g.y - 6, 2, 8);
+    ctx.fillRect(g.x + 1 + sway, g.y - 4, 2, 6);
+  }
+
   function drawFencePost(fp) {
     ctx.fillStyle = 'rgba(12, 24, 8, 0.25)';
     ctx.fillRect(fp.x - 5, fp.y + 8, 12, 5);
@@ -759,7 +853,6 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(fp.x - 4, fp.y - 12, 8, 22);
 
-    // Перекладина
     ctx.fillStyle = '#9e602e';
     ctx.fillRect(fp.x - 16, fp.y - 6, 32, 4);
     ctx.strokeRect(fp.x - 16, fp.y - 6, 32, 4);
@@ -768,14 +861,12 @@
   function drawWoodenBridge() {
     const topY = RIVER_Y - 12;
     const h = 148;
-    // Настил мостика
     ctx.fillStyle = '#7c481e';
     ctx.fillRect(BRIDGE_X, topY, BRIDGE_W, h);
     ctx.strokeStyle = '#261305';
     ctx.lineWidth = 2;
     ctx.strokeRect(BRIDGE_X, topY, BRIDGE_W, h);
 
-    // Доски настила
     for (let dy = topY + 6; dy < topY + h - 4; dy += 12) {
       ctx.fillStyle = '#9c5d2b';
       ctx.fillRect(BRIDGE_X + 4, dy, BRIDGE_W - 8, 7);
@@ -783,7 +874,6 @@
       ctx.fillRect(BRIDGE_X + 6, dy, BRIDGE_W - 12, 2);
     }
 
-    // Перила по бокам
     ctx.fillStyle = '#b06b34';
     ctx.fillRect(BRIDGE_X + 2, topY - 8, 6, h + 6);
     ctx.fillRect(BRIDGE_X + BRIDGE_W - 8, topY - 8, 6, h + 6);
@@ -954,7 +1044,7 @@
       ctx.drawImage(atlas128, 96, 32, 32, 32, x, 768, 48, 48);
     }
 
-    // Река, берег и деревянный мостик
+    // Река, берег и мостик
     ctx.fillStyle = '#c9a66b';
     ctx.fillRect(0, RIVER_Y - 10, WORLD_W, 14);
     ctx.fillStyle = '#2b7bbb';
@@ -968,6 +1058,9 @@
       ctx.fillRect(wx - waveShift + 80, RIVER_Y + 108, 36, 4);
     }
     drawWoodenBridge();
+
+    // Пучки травы по полянам
+    grassTufts.forEach((g) => drawGrassTuft(g, t));
 
     drawHouseFromAtlas128(355, 175, t);
     ctx.fillStyle = '#4a2810';
@@ -1018,11 +1111,10 @@
     animals.forEach((an) => {
       an.x += an.vx;
       an.y += an.vy;
-      if (an.x < 170 || an.x > 450) an.vx *= -1;
+      an.step += 0.14;
+      if (an.x < 170 || an.x > 440) an.vx *= -1;
       if (an.y < 380 || an.y > 570) an.vy *= -1;
-      ctx.font = '26px serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(an.type, an.x, an.y);
+      drawPixelAnimal(an);
     });
 
     npcs.forEach((npc) => {
