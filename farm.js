@@ -2,13 +2,6 @@
   const canvas = document.getElementById('farm-canvas');
   const ctx = canvas.getContext('2d');
 
-  // Подгружаем настоящий 96x96 спрайт-лист из папки assets/sprites/
-  const sheet = new Image();
-  let sheetLoaded = false;
-  sheet.onload = () => { sheetLoaded = true; };
-  sheet.src = 'assets/sprites/tiles_buildings.png';
-
-  // Состояние фермы с автосохранением в localStorage
   const defaultState = {
     gold: 500,
     wood: 0,
@@ -30,6 +23,7 @@
   };
 
   let state = JSON.parse(localStorage.getItem('sdv_farm_state') || 'null') || defaultState;
+
   function saveFarm() {
     localStorage.setItem('sdv_farm_state', JSON.stringify(state));
     document.getElementById('sdv-gold').textContent = state.gold;
@@ -38,7 +32,6 @@
     document.getElementById('res-crop').textContent = state.cropsBag;
   }
 
-  // Хотбар в стиле Stardew Valley
   const TOOLS = [
     { id: 'hoe', icon: '⛏️', name: 'Мотыга' },
     { id: 'water', icon: '🚿', name: 'Лейка' },
@@ -69,7 +62,6 @@
     });
   }
 
-  // Мир 1600x1200 (тайлы 48px, крупные объекты 96x96)
   const WORLD_W = 1600, WORLD_H = 1200;
   const player = { x: 420, y: 420, speed: 3.2, dir: 'down', frame: 0 };
 
@@ -95,20 +87,19 @@
   ];
 
   const animals = [
-    { type: '🐔', x: 250, y: 480, vx: 0.4, vy: 0.2 },
-    { type: '🐄', x: 210, y: 540, vx: -0.3, vy: 0.2 },
-    { type: '🐈', x: 490, y: 390, vx: 0.5, vy: -0.2 },
+    { type: '🐔', x: 250, y: 480, vx: 0.35, vy: 0.18 },
+    { type: '🐄', x: 210, y: 540, vx: -0.25, vy: 0.16 },
+    { type: '🐈', x: 490, y: 390, vx: 0.45, vy: -0.18 },
     { type: '🐎', x: 310, y: 360, vx: 0, vy: 0 }
   ];
 
-  // Координаты грядок (сетка 6x4 возле дома)
   function getPlotRect(i) {
     const col = i % 6;
     const row = Math.floor(i / 6);
     return { x: 480 + col * 52, y: 440 + row * 52, w: 46, h: 46 };
   }
 
-  // Управление (джойстик + клавиатура)
+  // Управление
   let joyX = 0, joyY = 0;
   const joyZone = document.getElementById('joy-zone');
   const joyKnob = document.getElementById('joy-knob');
@@ -133,11 +124,9 @@
   window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
   window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
-  // Действие по кнопке ✋
   function performAction() {
     const tool = TOOLS[state.selectedSlot].id;
 
-    // 1. Проверка диалога с NPC рядом
     for (const npc of npcs) {
       if (Math.hypot(player.x - npc.x, player.y - npc.y) < 75) {
         openNpcModal(npc);
@@ -145,7 +134,6 @@
       }
     }
 
-    // 2. Ящик сбыта (продажа урожая) у дома (x: 560, y: 350)
     if (Math.hypot(player.x - 560, player.y - 350) < 75) {
       if (state.cropsBag > 0) {
         const earned = state.cropsBag * 45;
@@ -159,7 +147,6 @@
       return;
     }
 
-    // 3. Взаимодействие с грядками
     for (let i = 0; i < state.plotsCount; i++) {
       const r = getPlotRect(i);
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
@@ -191,7 +178,6 @@
       }
     }
 
-    // 4. Рубка деревьев топором
     if (tool === 'axe') {
       for (const tr of trees) {
         if (tr.hp > 0 && Math.hypot(player.x - tr.x, player.y - tr.y) < 85) {
@@ -206,7 +192,6 @@
       }
     }
 
-    // 5. Добыча камня киркой
     if (tool === 'pick') {
       for (const rk of rocks) {
         if (rk.hp > 0 && Math.hypot(player.x - rk.x, player.y - rk.y) < 75) {
@@ -224,7 +209,6 @@
 
   document.getElementById('btn-farm-action').addEventListener('click', performAction);
 
-  // Модалка магазинов и NPC
   function openNpcModal(npc) {
     const modal = document.getElementById('sdv-modal');
     const title = document.getElementById('sdv-modal-title');
@@ -288,7 +272,97 @@
     canvas.height = sec.clientHeight;
   };
 
-  function renderFarm() {
+  // === ЧИСТЫЕ 16-БИТНЫЕ ТЕКСТУРЫ БЕЗ ВЫРЕЗОК ИЗ СПРАЙТ-ЛИСТА ===
+  function drawFarmHouse(x, y, t) {
+    // Тень под домиком
+    ctx.fillStyle = 'rgba(20, 40, 15, 0.28)';
+    ctx.fillRect(x + 8, y + 148, 184, 18);
+
+    // Дымоход и лёгкий пиксельный дым
+    ctx.fillStyle = '#6c757d';
+    ctx.fillRect(x + 136, y + 8, 22, 42);
+    ctx.fillStyle = '#495057';
+    ctx.fillRect(x + 132, y + 4, 30, 6);
+    const puffY = (t * 0.02) % 24;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fillRect(x + 142, y - 8 - puffY, 10, 8);
+    ctx.fillRect(x + 148, y - 16 - puffY * 1.2, 8, 8);
+
+    // Стены дома из дерева
+    ctx.fillStyle = '#c68642';
+    ctx.fillRect(x + 16, y + 74, 168, 76);
+    ctx.fillStyle = '#a86b2d';
+    for (let sy = y + 82; sy < y + 146; sy += 10) {
+      ctx.fillRect(x + 16, sy, 168, 2);
+    }
+
+    // Крыша с черепицей
+    ctx.fillStyle = '#b84a27';
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 78);
+    ctx.lineTo(x + 100, y + 20);
+    ctx.lineTo(x + 196, y + 78);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#6e2510';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Полосы черепицы
+    ctx.fillStyle = '#8f3318';
+    for (let ry = y + 36; ry < y + 74; ry += 10) {
+      ctx.fillRect(x + 36, ry, 128, 3);
+    }
+
+    // Дверь и крыльцо
+    ctx.fillStyle = '#6b3e18';
+    ctx.fillRect(x + 84, y + 102, 32, 48);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(x + 108, y + 124, 5, 5);
+    ctx.fillStyle = '#8d5524';
+    ctx.fillRect(x + 76, y + 148, 48, 8);
+
+    // Тёплые окошки
+    [x + 34, x + 130].forEach((wx) => {
+      ctx.fillStyle = '#4a2c11';
+      ctx.fillRect(wx, y + 98, 36, 32);
+      ctx.fillStyle = '#ffe680';
+      ctx.fillRect(wx + 4, y + 102, 12, 10);
+      ctx.fillRect(wx + 20, y + 102, 12, 10);
+      ctx.fillRect(wx + 4, y + 116, 12, 10);
+      ctx.fillRect(wx + 20, y + 116, 12, 10);
+    });
+  }
+
+  function drawPixelTree(tr, t) {
+    // Тень
+    ctx.fillStyle = 'rgba(20, 40, 15, 0.25)';
+    ctx.fillRect(tr.x - 24, tr.y + 6, 48, 12);
+
+    // Ствол
+    ctx.fillStyle = '#6b3e18';
+    ctx.fillRect(tr.x - 9, tr.y - 24, 18, 34);
+    ctx.fillStyle = '#4a290e';
+    ctx.fillRect(tr.x - 9, tr.y - 24, 5, 34);
+
+    // Крона (дуб или сакура)
+    const sway = Math.round(Math.sin(t * 0.002 + tr.x) * 2);
+    const mainCol = tr.type === 'sakura' ? '#ff9ebb' : '#2d7a3e';
+    const hiCol = tr.type === 'sakura' ? '#ffc2d4' : '#4ca64c';
+    const shCol = tr.type === 'sakura' ? '#d96b90' : '#1e542b';
+
+    ctx.fillStyle = shCol;
+    ctx.fillRect(tr.x - 36 + sway, tr.y - 68, 72, 48);
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(tr.x - 32 + sway, tr.y - 74, 64, 46);
+    ctx.fillRect(tr.x - 22 + sway, tr.y - 84, 44, 14);
+    ctx.fillStyle = hiCol;
+    ctx.fillRect(tr.x - 26 + sway, tr.y - 70, 22, 14);
+    ctx.fillRect(tr.x - 16 + sway, tr.y - 80, 20, 8);
+  }
+
+  function renderFarm(t = 0) {
     if (!canvas.width) window.resizeFarm();
     ctx.imageSmoothingEnabled = false;
 
@@ -315,13 +389,13 @@
       for (let x = 0; x < WORLD_W; x += 48) {
         ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#5ea832' : '#569c2c';
         ctx.fillRect(x, y, 48, 48);
-        ctx.fillStyle = '#4a8a24';
+        ctx.fillStyle = '#478722';
         ctx.fillRect(x + 12, y + 18, 4, 4);
         ctx.fillRect(x + 34, y + 32, 4, 4);
       }
     }
 
-    // Тропинки и площадь Пеликан
+    // Тропинки и площадь
     ctx.fillStyle = '#d9a760';
     ctx.fillRect(380, 380, 520, 44);
     ctx.fillRect(860, 240, 48, 220);
@@ -331,25 +405,17 @@
     // Речка внизу карты
     ctx.fillStyle = '#2b7bbb';
     ctx.fillRect(0, 960, WORLD_W, 240);
-    ctx.fillStyle = '#56a8e8';
-    ctx.fillRect(0, 960, WORLD_W, 12);
+    ctx.fillStyle = '#6ec1ff';
+    ctx.fillRect(0, 960, WORLD_W, 10);
 
-    // Крупные объекты из спрайт-листа tiles_buildings.png
-    if (sheetLoaded) {
-      const sw = sheet.width / 4;
-      const sh = sheet.height / 4;
-      ctx.drawImage(sheet, 0, 0, sw * 1.4, sh * 1.3, 350, 150, 220, 190);
-      ctx.drawImage(sheet, sw * 2.6, 0, sw * 1.3, sh * 1.3, 150, 280, 160, 150);
-    } else {
-      ctx.fillStyle = '#b84a27';
-      ctx.fillRect(360, 170, 190, 80);
-      ctx.fillStyle = '#d99b52';
-      ctx.fillRect(370, 250, 170, 90);
-    }
-
-    // Ящик сбыта
-    ctx.fillStyle = '#7a4419';
+    // Домик и ящик сбыта
+    drawFarmHouse(360, 175, t);
+    ctx.fillStyle = '#4a2810';
+    ctx.fillRect(543, 328, 40, 36);
+    ctx.fillStyle = '#9c5a26';
     ctx.fillRect(545, 330, 36, 32);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(559, 342, 8, 8);
 
     // Грядки
     for (let i = 0; i < state.plotsCount; i++) {
@@ -372,18 +438,7 @@
 
     // Деревья
     trees.forEach((tr) => {
-      if (tr.hp <= 0) return;
-      if (sheetLoaded) {
-        const sw = sheet.width / 4;
-        const sh = sheet.height / 4;
-        const sx = tr.type === 'sakura' ? sw * 1.1 : 0;
-        ctx.drawImage(sheet, sx, sh * 1.35, sw * 1.1, sh * 1.3, tr.x - 48, tr.y - 76, 96, 96);
-      } else {
-        ctx.fillStyle = '#5c3818';
-        ctx.fillRect(tr.x - 10, tr.y - 20, 20, 30);
-        ctx.fillStyle = tr.type === 'sakura' ? '#ff8fab' : '#2d6a4f';
-        ctx.fillRect(tr.x - 36, tr.y - 76, 72, 62);
-      }
+      if (tr.hp > 0) drawPixelTree(tr, t);
     });
 
     // Камни руды
@@ -391,8 +446,10 @@
       if (rk.hp <= 0) return;
       ctx.fillStyle = '#6c757d';
       ctx.fillRect(rk.x - 18, rk.y - 14, 36, 28);
+      ctx.fillStyle = '#adb5bd';
+      ctx.fillRect(rk.x - 14, rk.y - 10, 14, 8);
       ctx.fillStyle = '#e07a5f';
-      ctx.fillRect(rk.x - 8, rk.y - 6, 8, 8);
+      ctx.fillRect(rk.x - 4, rk.y - 4, 8, 8);
     });
 
     // Животные
