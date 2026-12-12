@@ -180,7 +180,7 @@
     });
   }
 
-  // === ДЕТАЛИЗИРОВАННЫЙ 16-БИТНЫЙ АТЛАС 128x128 ===
+  // === УЮТНЫЙ 16-БИТНЫЙ АТЛАС 128x128 В СТИЛЕ STARDEW VALLEY ===
   const atlas128 = document.createElement('canvas');
   atlas128.width = 128;
   atlas128.height = 128;
@@ -192,7 +192,6 @@
     aCtx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
-  // Рисует многослойную крону без грубого прямоугольника вокруг
   function paintOrganicCanopy(ox, oy, palette) {
     const puffs = [
       { dx: -11, dy: 2, w: 12, h: 10, tone: 'dark' },
@@ -215,17 +214,17 @@
     }
   }
 
-  function buildCraftedAtlas128() {
+  function buildStardewAtlas128() {
     aCtx.clearRect(0, 0, 128, 128);
 
-    // 1. Кирпичный домик с детальной крышей (0..63, 0..63)
+    // 1. Кирпичный домик с крышей и трубой (0..63, 0..63)
     px(45, 3, 10, 15, '#8a3722');
     px(43, 1, 14, 3, '#3c485e');
     px(46, 5, 3, 2, '#b55136');
     px(50, 9, 3, 2, '#632313');
     px(46, 13, 3, 2, '#b55136');
 
-    aCtx.fillStyle = '#334663';
+    aCtx.fillStyle = '#364b68';
     aCtx.beginPath();
     aCtx.moveTo(3, 29);
     aCtx.lineTo(32, 9);
@@ -236,11 +235,11 @@
     aCtx.lineWidth = 2;
     aCtx.stroke();
 
-    px(30, 8, 4, 21, '#58759e');
+    px(30, 8, 4, 21, '#5d7ba3');
     for (let ry = 14; ry <= 25; ry += 4) {
-      px(13, ry, 38, 2, '#476085');
+      px(13, ry, 38, 2, '#4a648a');
       for (let rx = 14; rx < 50; rx += 5) {
-        px(rx, ry, 2, 1, '#7999c7');
+        px(rx, ry, 2, 1, '#7fa0cc');
       }
     }
     px(10, 29, 44, 3, '#4f1b10');
@@ -287,57 +286,57 @@
       px(wx, 39, 9, 1, '#381e0c');
     });
 
-    // 2. Крона дуба (64..95, 0..31) — органическая многослойная крона
+    // 2. Крона дуба (64..95, 0..31)
     paintOrganicCanopy(64, 0, {
       outline: '#0d2415',
       dark: '#184729',
-      mid: '#277844',
-      light: '#3ca35d',
-      hi: '#7be094'
+      mid: '#297d46',
+      light: '#42ab62',
+      hi: '#84e69c'
     });
 
-    // 3. Крона сакуры (96..127, 0..31) — органическая крона с цветами
+    // 3. Крона сакуры (96..127, 0..31)
     paintOrganicCanopy(96, 0, {
       outline: '#471027',
       dark: '#96315b',
-      mid: '#d96692',
-      light: '#f794b8',
-      hi: '#ffd6e6'
+      mid: '#db6996',
+      light: '#f799bd',
+      hi: '#ffd9e8'
     });
 
-    // 4. Живая текстура травы 32x32 (64..95, 32..63)
-    px(64, 32, 32, 32, '#59a832');
-    px(66, 35, 4, 2, '#448a22');
-    px(79, 38, 5, 2, '#448a22');
-    px(69, 47, 4, 3, '#448a22');
-    px(84, 52, 5, 2, '#448a22');
-    px(73, 33, 2, 4, '#79cc47');
-    px(88, 42, 2, 4, '#79cc47');
-    px(67, 55, 2, 4, '#79cc47');
-    px(81, 47, 2, 3, '#79cc47');
-    px(91, 57, 2, 3, '#79cc47');
+    // 4. Тёплая трава в стиле Stardew Valley (64..95, 32..63)
+    px(64, 32, 32, 32, '#63ad34');
+    px(66, 35, 4, 2, '#4c8f23');
+    px(79, 38, 5, 2, '#4c8f23');
+    px(69, 47, 4, 3, '#4c8f23');
+    px(84, 52, 5, 2, '#4c8f23');
+    px(73, 33, 2, 4, '#84d149');
+    px(88, 42, 2, 4, '#84d149');
+    px(67, 55, 2, 4, '#84d149');
+    px(81, 47, 2, 3, '#84d149');
+    px(91, 57, 2, 3, '#84d149');
 
-    // 5. Фактурная тропинка 32x32 (96..127, 32..63)
-    px(96, 32, 32, 32, '#cfa057');
-    px(99, 36, 5, 3, '#b07e37');
-    px(113, 40, 6, 3, '#b07e37');
-    px(102, 50, 5, 3, '#b07e37');
-    px(116, 55, 5, 2, '#b07e37');
-    px(108, 35, 2, 2, '#e8bf79');
-    px(100, 45, 2, 2, '#e8bf79');
-    px(112, 50, 2, 2, '#e8bf79');
+    // 5. Тропинка (96..127, 32..63)
+    px(96, 32, 32, 32, '#d4a459');
+    px(99, 36, 5, 3, '#b5823b');
+    px(113, 40, 6, 3, '#b5823b');
+    px(102, 50, 5, 3, '#b5823b');
+    px(116, 55, 5, 2, '#b5823b');
+    px(108, 35, 2, 2, '#ebc27d');
+    px(100, 45, 2, 2, '#ebc27d');
+    px(112, 50, 2, 2, '#ebc27d');
 
-    // 6. Пышный куст с ягодами (0..31, 64..95)
+    // 6. Куст с ягодами (0..31, 64..95)
     px(6, 76, 20, 10, '#14381e');
     px(4, 71, 12, 10, '#226635');
     px(16, 71, 12, 10, '#226635');
-    px(7, 67, 18, 9, '#389650');
-    px(9, 68, 7, 4, '#66c77c');
+    px(7, 67, 18, 9, '#3b9953');
+    px(9, 68, 7, 4, '#6cc982');
     px(9, 73, 3, 3, '#ff3b6b');
     px(19, 75, 3, 3, '#ff3b6b');
     px(15, 69, 3, 3, '#ff7597');
 
-    // 7. Полевой букет / кустик цветов (32..63, 64..95)
+    // 7. Полевые цветы (32..63, 64..95)
     px(46, 75, 3, 11, '#266b34');
     px(41, 77, 2, 8, '#2f8240');
     px(51, 78, 2, 7, '#2f8240');
@@ -348,13 +347,29 @@
     px(44, 63, 7, 6, '#c77dff');
     px(46, 65, 2, 2, '#ffe66d');
   }
-  buildCraftedAtlas128();
+  buildStardewAtlas128();
 
-  // === МИР, КОЛЛИЗИИ, РАСТИТЕЛЬНОСТЬ И АТМОСФЕРА ===
+  // === МИР, ЗАБОРЧИКИ, МОСТИК, ТАЙНЫЕ ЛАВКИ И АТМОСФЕРА ===
   const WORLD_W = 1600, WORLD_H = 1200;
-  const RIVER_Y = 960; // Жёсткая граница реки — заходить ниже нельзя
+  const RIVER_Y = 960;
+  const BRIDGE_X = 740, BRIDGE_W = 120;
   const player = { x: 420, y: 420, speed: 3.7, frame: 0 };
   const cam = { x: 0, y: 0 };
+
+  // Координаты деревянных заборчиков вокруг огорода и усадьбы
+  const fencePosts = [
+    // Верхняя линия забора у огорода (с проходом у тропинки)
+    { x: 444, y: 422 }, { x: 476, y: 422 }, { x: 508, y: 422 },
+    { x: 668, y: 422 }, { x: 700, y: 422 }, { x: 732, y: 422 },
+    // Нижняя линия забора у огорода
+    { x: 444, y: 552 }, { x: 476, y: 552 }, { x: 508, y: 552 },
+    { x: 540, y: 552 }, { x: 572, y: 552 }, { x: 604, y: 552 },
+    { x: 636, y: 552 }, { x: 668, y: 552 }, { x: 700, y: 552 }, { x: 732, y: 552 },
+    // Левая линия забора
+    { x: 444, y: 454 }, { x: 444, y: 486 }, { x: 444, y: 518 },
+    // Правая линия забора
+    { x: 764, y: 454 }, { x: 764, y: 486 }, { x: 764, y: 518 }
+  ];
 
   const trees = [
     { x: 140, y: 230, hp: 3, maxHp: 3, type: 'oak' },
@@ -374,7 +389,7 @@
     { x: 120, y: 360 },
     { x: 290, y: 280 },
     { x: 140, y: 650 },
-    { x: 740, y: 460 },
+    { x: 820, y: 460 },
     { x: 1030, y: 420 },
     { x: 1240, y: 380 },
     { x: 1280, y: 710 },
@@ -402,7 +417,6 @@
     { x: 890, y: 660 }
   ];
 
-  // Парящие листочки и лепестки для ощущения живого мира
   const ambientParticles = Array.from({ length: 28 }, (_, i) => ({
     x: (i * 173) % WORLD_W,
     y: (i * 137) % (RIVER_Y - 60),
@@ -422,7 +436,7 @@
   const stalls = [
     { id: 'home_stall', name: 'Лавка у дома', zone: 'Усадьба', x: 840, y: 280, awning: '#d9483b' },
     { id: 'forest_stall', name: 'Лесная лавка', zone: 'Глубокий лес', x: 210, y: 780, awning: '#2d8a4e' },
-    { id: 'river_stall', name: 'Речная лавка', zone: 'Берег реки', x: 780, y: 880, awning: '#2b7bbb' },
+    { id: 'river_stall', name: 'Речная лавка', zone: 'Берег реки', x: 670, y: 890, awning: '#2b7bbb' },
     { id: 'ruin_stall', name: 'Каменная лавка', zone: 'У скал', x: 1320, y: 650, awning: '#9d4edd' }
   ];
 
@@ -733,6 +747,50 @@
     canvas.height = sec.clientHeight || window.innerHeight;
   };
 
+  function drawFencePost(fp) {
+    ctx.fillStyle = 'rgba(12, 24, 8, 0.25)';
+    ctx.fillRect(fp.x - 5, fp.y + 8, 12, 5);
+
+    ctx.fillStyle = '#8f5629';
+    ctx.fillRect(fp.x - 4, fp.y - 12, 8, 22);
+    ctx.fillStyle = '#b5733c';
+    ctx.fillRect(fp.x - 3, fp.y - 11, 3, 18);
+    ctx.strokeStyle = '#291506';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(fp.x - 4, fp.y - 12, 8, 22);
+
+    // Перекладина
+    ctx.fillStyle = '#9e602e';
+    ctx.fillRect(fp.x - 16, fp.y - 6, 32, 4);
+    ctx.strokeRect(fp.x - 16, fp.y - 6, 32, 4);
+  }
+
+  function drawWoodenBridge() {
+    const topY = RIVER_Y - 12;
+    const h = 148;
+    // Настил мостика
+    ctx.fillStyle = '#7c481e';
+    ctx.fillRect(BRIDGE_X, topY, BRIDGE_W, h);
+    ctx.strokeStyle = '#261305';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(BRIDGE_X, topY, BRIDGE_W, h);
+
+    // Доски настила
+    for (let dy = topY + 6; dy < topY + h - 4; dy += 12) {
+      ctx.fillStyle = '#9c5d2b';
+      ctx.fillRect(BRIDGE_X + 4, dy, BRIDGE_W - 8, 7);
+      ctx.fillStyle = '#bd773e';
+      ctx.fillRect(BRIDGE_X + 6, dy, BRIDGE_W - 12, 2);
+    }
+
+    // Перила по бокам
+    ctx.fillStyle = '#b06b34';
+    ctx.fillRect(BRIDGE_X + 2, topY - 8, 6, h + 6);
+    ctx.fillRect(BRIDGE_X + BRIDGE_W - 8, topY - 8, 6, h + 6);
+    ctx.strokeRect(BRIDGE_X + 2, topY - 8, 6, h + 6);
+    ctx.strokeRect(BRIDGE_X + BRIDGE_W - 8, topY - 8, 6, h + 6);
+  }
+
   function drawHouseFromAtlas128(x, y, t) {
     ctx.fillStyle = 'rgba(12, 24, 8, 0.34)';
     ctx.fillRect(x + 14, y + 150, 174, 16);
@@ -749,12 +807,11 @@
     ctx.fillStyle = 'rgba(12, 24, 8, 0.34)';
     ctx.fillRect(tr.x - 28, tr.y + 6, 56, 12);
 
-    // Проработанный ствол с корнями, ветвями и фактурой коры
     ctx.fillStyle = '#4f2a10';
     ctx.fillRect(tr.x - 10, tr.y - 34, 20, 44);
-    ctx.fillRect(tr.x - 16, tr.y + 4, 32, 7); // корни
-    ctx.fillRect(tr.x - 20, tr.y - 36, 12, 6); // левая ветка
-    ctx.fillRect(tr.x + 8, tr.y - 32, 12, 6);  // правая ветка
+    ctx.fillRect(tr.x - 16, tr.y + 4, 32, 7);
+    ctx.fillRect(tr.x - 20, tr.y - 36, 12, 6);
+    ctx.fillRect(tr.x + 8, tr.y - 32, 12, 6);
     ctx.fillStyle = '#7d4920';
     ctx.fillRect(tr.x - 6, tr.y - 32, 5, 38);
     ctx.fillStyle = '#331907';
@@ -857,7 +914,6 @@
     const moving = Math.abs(mx) > 0.05 || Math.abs(my) > 0.05;
     if (moving) {
       const nextX = Math.max(80, Math.min(WORLD_W - 80, player.x + mx * player.speed));
-      // Жёсткая граница берега реки: игрок не может зайти в воду (y >= RIVER_Y - 12)
       const nextY = Math.max(130, Math.min(RIVER_Y - 12, player.y + my * player.speed));
       player.x = nextX;
       player.y = nextY;
@@ -898,7 +954,7 @@
       ctx.drawImage(atlas128, 96, 32, 32, 32, x, 768, 48, 48);
     }
 
-    // Песчано-травяной берег и река (вход в воду закрыт коллизией)
+    // Река, берег и деревянный мостик
     ctx.fillStyle = '#c9a66b';
     ctx.fillRect(0, RIVER_Y - 10, WORLD_W, 14);
     ctx.fillStyle = '#2b7bbb';
@@ -911,6 +967,7 @@
       ctx.fillRect(wx + waveShift, RIVER_Y + 52, 48, 4);
       ctx.fillRect(wx - waveShift + 80, RIVER_Y + 108, 36, 4);
     }
+    drawWoodenBridge();
 
     drawHouseFromAtlas128(355, 175, t);
     ctx.fillStyle = '#4a2810';
@@ -938,6 +995,7 @@
       }
     }
 
+    fencePosts.forEach((fp) => drawFencePost(fp));
     flowerClusters.forEach((fl) => drawFlowersFromAtlas128(fl, t));
     bushes.forEach((b) => drawBushFromAtlas128(b, t));
     stalls.forEach((st) => drawStall(st));
@@ -981,7 +1039,6 @@
     const bob = moving ? Math.sin(player.frame) * 3 : 0;
     drawCharacter(player.x, player.y, '#1d4ed8', '#eab308', '#facc15', bob);
 
-    // Летающие листочки и лепестки сакуры
     for (const p of ambientParticles) {
       p.x += p.vx + Math.sin(t * 0.002 + p.phase) * 0.35;
       p.y += p.vy;
