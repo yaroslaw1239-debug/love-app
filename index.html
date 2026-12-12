@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0914" />
+  <title>Для тебя ❤️</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ЭКРАН 1: ГЛАВНАЯ 2D-СЦЕНА И КАРАОКЕ -->
+  <section id="tab-heart" class="screen active">
+    <canvas id="hero-canvas"></canvas>
+
+    <!-- Невидимая зона секретного входа (5 тапов по луне) -->
+    <div id="secret-moon-trigger" title=""></div>
+
+    <!-- Верхний компактный заголовок -->
+    <div class="hero-top">
+      <div id="hero-title" class="pixel-badge">Для тебя ❤️</div>
+      <div class="hero-controls">
+        <button id="btn-effect" class="pixel-btn-mini" title="Эффект">🌸</button>
+        <button id="btn-play" class="pixel-btn-mini">▶</button>
+      </div>
+    </div>
+
+    <!-- 2D Караоке по центру/низу -->
+    <div class="karaoke-box">
+      <div id="lyric-prev" class="lyric-line prev"></div>
+      <div id="lyric-curr" class="lyric-line curr">Нажми ▶ или коснись экрана</div>
+      <div id="lyric-next" class="lyric-line next"></div>
+    </div>
+
+    <audio id="bg-audio" src="assets/song.mp3" preload="auto" loop></audio>
+  </section>
+
+  <!-- ЭКРАН 2: ПОЛНОЭКРАННАЯ 2048 С РАЗНОЦВЕТНЫМИ СЕРДЕЧКАМИ -->
+  <section id="tab-2048" class="screen">
+    <div class="g2048-header">
+      <div class="pixel-panel-wood score-box">
+        <span>СЧЁТ</span>
+        <strong id="score-2048">0</strong>
+      </div>
+      <div class="pixel-panel-wood score-box">
+        <span>РЕКОРД</span>
+        <strong id="best-2048">0</strong>
+      </div>
+      <button id="btn-reset-2048" class="pixel-btn-wood">↻</button>
+    </div>
+
+    <div id="board-2048-wrap">
+      <canvas id="canvas-2048"></canvas>
+    </div>
+    <div class="g2048-hint">Свайпай пальцем в любую сторону ❤️</div>
+  </section>
+
+  <!-- ЭКРАН 3: ФЕРМА STARDEW VALLEY (96x96 PIXEL ART) -->
+  <section id="tab-farm" class="screen">
+    <canvas id="farm-canvas"></canvas>
+
+    <!-- Правый верхний HUD в стиле Stardew Valley -->
+    <div class="sdv-hud-top">
+      <div class="sdv-day-row" id="sdv-day">Вс. 21</div>
+      <div class="sdv-weather-row">☀️ <span>13:20</span></div>
+      <div class="sdv-gold-row" id="sdv-gold">500</div>
+    </div>
+
+    <!-- Левый верхний индикатор ресурсов -->
+    <div class="sdv-res-hud">
+      <span>🪵 <b id="res-wood">0</b></span>
+      <span>🪨 <b id="res-stone">0</b></span>
+      <span>🍓 <b id="res-crop">0</b></span>
+    </div>
+
+    <!-- Виртуальный стик + кнопка действия -->
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <button id="btn-farm-action" class="sdv-action-btn">✋</button>
+
+    <!-- Нижний деревянный хотбар Stardew Valley -->
+    <div id="sdv-hotbar" class="sdv-hotbar"></div>
+
+    <!-- Модальное окно магазина / кузницы / NPC -->
+    <div id="sdv-modal" class="sdv-modal hidden">
+      <div class="sdv-modal-box">
+        <div class="sdv-modal-head">
+          <span id="sdv-modal-title">Лавка Пьера</span>
+          <button id="sdv-modal-close">✕</button>
+        </div>
+        <div id="sdv-modal-body" class="sdv-modal-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- НИЖНЯЯ НАВИГАЦИЯ (ТОЛЬКО ИКОНКИ) -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-target="tab-heart">❤️</button>
+    <button class="nav-btn" data-target="tab-2048">2048</button>
+    <button class="nav-btn" data-target="tab-farm">🌱</button>
+  </nav>
+
+  <!-- СКРЫТЫЙ РЕДАКТОР (5 ТАПОВ ПО ЛУНЕ -> PIN 1234) -->
+  <div id="admin-modal" class="admin-modal hidden">
+    <div class="admin-box">
+      <div class="admin-head">
+        <span>🔐 Скрытый редактор</span>
+        <button id="admin-close">✕</button>
+      </div>
+
+      <div id="admin-lock">
+        <p>Введи PIN-код (по умолчанию 1234):</p>
+        <input type="password" id="admin-pin" maxlength="6" placeholder="••••" />
+        <button id="admin-unlock" class="pixel-btn-wood">Войти</button>
+      </div>
+
+      <div id="admin-panel" class="hidden">
+        <label>Заголовок на главном экране:</label>
+        <input type="text" id="adm-title" />
+
+        <label>Заменить 2D-фото (предпросмотр сразу):</label>
+        <input type="file" id="adm-photo" accept="image/*" />
+
+        <label>Заменить трек (.mp3):</label>
+        <input type="file" id="adm-audio" accept="audio/*" />
+
+        <label>Текст песни (формат: [секунды] строка):</label>
+        <textarea id="adm-lyrics" rows="5"></textarea>
+
+        <hr />
+        <label>Ссылка на удалённый config.json (GitHub / JSONBin):</label>
+        <input type="text" id="adm-remote-url" placeholder="https://..." />
+
+        <label>OneSignal App ID (для дистанционных Push):</label>
+        <input type="text" id="adm-os-appid" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+
+        <label>OneSignal REST API Key:</label>
+        <input type="password" id="adm-os-key" placeholder="Basic ..." />
+
+        <label>Отправить Push-уведомление девушке прямо сейчас:</label>
+        <div class="push-row">
+          <input type="text" id="adm-push-text" placeholder="Скучаю по тебе ❤️" />
+          <button id="adm-send-push" class="pixel-btn-wood">Пуш</button>
+        </div>
+
+        <div class="admin-actions">
+          <button id="adm-save" class="pixel-btn-wood">Сохранить</button>
+          <button id="adm-export-json" class="pixel-btn-wood">Скачать config.json</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="farm.js"></script>
+</body>
+</html>

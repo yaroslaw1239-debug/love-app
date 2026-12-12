@@ -1,0 +1,17 @@
+{
+  "name": "Для тебя ❤️",
+  "short_name": "Для тебя",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0b0914",
+  "theme_color": "#0b0914",
+  "icons": [
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
