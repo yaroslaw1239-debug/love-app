@@ -26,10 +26,14 @@
 
   function saveFarm() {
     localStorage.setItem('sdv_farm_state', JSON.stringify(state));
-    document.getElementById('sdv-gold').textContent = state.gold;
-    document.getElementById('res-wood').textContent = state.wood;
-    document.getElementById('res-stone').textContent = state.stone;
-    document.getElementById('res-crop').textContent = state.cropsBag;
+    const elGold = document.getElementById('sdv-gold');
+    const elWood = document.getElementById('res-wood');
+    const elStone = document.getElementById('res-stone');
+    const elCrop = document.getElementById('res-crop');
+    if (elGold) elGold.textContent = state.gold;
+    if (elWood) elWood.textContent = state.wood;
+    if (elStone) elStone.textContent = state.stone;
+    if (elCrop) elCrop.textContent = state.cropsBag;
   }
 
   const TOOLS = [
@@ -37,14 +41,15 @@
     { id: 'water', icon: '🚿', name: 'Лейка' },
     { id: 'axe', icon: '🪓', name: 'Топор' },
     { id: 'pick', icon: '🔨', name: 'Кирка' },
-    { id: 'seed_strawberry', icon: '🍓', name: 'Семена клубники' },
-    { id: 'seed_pumpkin', icon: '🎃', name: 'Семена тыквы' },
+    { id: 'seed_strawberry', icon: '🍓', name: 'Клубника' },
+    { id: 'seed_pumpkin', icon: '🎃', name: 'Тыква' },
     { id: 'seed_starfruit', icon: '⭐', name: 'Звёздный плод' },
-    { id: 'hand', icon: '✋', name: 'Сбор / Общение' }
+    { id: 'hand', icon: '✋', name: 'Сбор / Диалог' }
   ];
 
   function renderHotbar() {
     const bar = document.getElementById('sdv-hotbar');
+    if (!bar) return;
     bar.innerHTML = '';
     TOOLS.forEach((t, idx) => {
       const slot = document.createElement('div');
@@ -62,62 +67,170 @@
     });
   }
 
-  const WORLD_W = 1600, WORLD_H = 1200;
-  const player = { x: 420, y: 420, speed: 3.4, frame: 0 };
+  // === ВСТРОЕННАЯ ТЕКСТУРА / СПРАЙТ-ЛИСТ 128x128 ===
+  const atlas128 = document.createElement('canvas');
+  atlas128.width = 128;
+  atlas128.height = 128;
+  const aCtx = atlas128.getContext('2d');
+  aCtx.imageSmoothingEnabled = false;
+
+  // Верхняя левая четверть (0..63, 0..63) — 16-битный домик (64x64)
+  function buildAtlas128() {
+    aCtx.clearRect(0, 0, 128, 128);
+
+    // Домик в (0, 0, 64, 64)
+    aCtx.fillStyle = '#5c677d';
+    aCtx.fillRect(44, 4, 8, 14);
+    aCtx.fillStyle = '#33415c';
+    aCtx.fillRect(42, 2, 12, 3);
+
+    // Стены
+    aCtx.fillStyle = '#c68642';
+    aCtx.fillRect(10, 28, 44, 28);
+    aCtx.strokeStyle = '#3b200c';
+    aCtx.lineWidth = 2;
+    aCtx.strokeRect(10, 28, 44, 28);
+    aCtx.fillStyle = '#9c5f24';
+    aCtx.fillRect(12, 36, 40, 2);
+    aCtx.fillRect(12, 45, 40, 2);
+
+    // Крыша
+    aCtx.fillStyle = '#c84b31';
+    aCtx.beginPath();
+    aCtx.moveTo(5, 30);
+    aCtx.lineTo(32, 10);
+    aCtx.lineTo(59, 30);
+    aCtx.closePath();
+    aCtx.fill();
+    aCtx.stroke();
+
+    // Дверь
+    aCtx.fillStyle = '#6b3e18';
+    aCtx.fillRect(27, 38, 10, 18);
+    aCtx.strokeRect(27, 38, 10, 18);
+    aCtx.fillStyle = '#ffd166';
+    aCtx.fillRect(34, 46, 2, 2);
+
+    // Окна
+    aCtx.fillStyle = '#ffe680';
+    aCtx.fillRect(15, 35, 8, 8);
+    aCtx.strokeRect(15, 35, 8, 8);
+    aCtx.fillRect(41, 35, 8, 8);
+    aCtx.strokeRect(41, 35, 8, 8);
+
+    // Крона дуба в (64, 0, 32, 32)
+    aCtx.fillStyle = '#1e5631';
+    aCtx.fillRect(68, 8, 24, 18);
+    aCtx.fillStyle = '#2d8a4e';
+    aCtx.fillRect(66, 5, 28, 16);
+    aCtx.fillStyle = '#52b788';
+    aCtx.fillRect(70, 7, 10, 6);
+    aCtx.strokeStyle = '#143620';
+    aCtx.lineWidth = 2;
+    aCtx.strokeRect(66, 5, 28, 21);
+
+    // Крона сакуры в (96, 0, 32, 32)
+    aCtx.fillStyle = '#c94c7e';
+    aCtx.fillRect(100, 8, 24, 18);
+    aCtx.fillStyle = '#ff8fab';
+    aCtx.fillRect(98, 5, 28, 16);
+    aCtx.fillStyle = '#ffc2d1';
+    aCtx.fillRect(102, 7, 10, 6);
+    aCtx.strokeStyle = '#6e1d3e';
+    aCtx.lineWidth = 2;
+    aCtx.strokeRect(98, 5, 28, 21);
+
+    // Текстурный тайл травы (64, 32, 32, 32)
+    aCtx.fillStyle = '#5aa832';
+    aCtx.fillRect(64, 32, 32, 32);
+    aCtx.fillStyle = '#4a8f26';
+    aCtx.fillRect(68, 36, 3, 3);
+    aCtx.fillRect(82, 42, 4, 3);
+    aCtx.fillRect(74, 54, 3, 3);
+    aCtx.fillStyle = '#76c442';
+    aCtx.fillRect(86, 52, 2, 2);
+    aCtx.fillRect(70, 46, 2, 2);
+
+    // Текстурный тайл тропинки/земли (96, 32, 32, 32)
+    aCtx.fillStyle = '#d4a359';
+    aCtx.fillRect(96, 32, 32, 32);
+    aCtx.fillStyle = '#b8843c';
+    aCtx.fillRect(100, 38, 4, 3);
+    aCtx.fillRect(114, 46, 3, 3);
+    aCtx.fillRect(106, 56, 4, 2);
+  }
+  buildAtlas128();
+
+  const customImg128 = new Image();
+  let hasCustom128 = false;
+  customImg128.onload = () => {
+    if (customImg128.width === 128 && customImg128.height === 128) {
+      hasCustom128 = true;
+    }
+  };
+  customImg128.src = 'assets/sprites/farm_128.png';
+
+  function getSource128() {
+    return hasCustom128 ? customImg128 : atlas128;
+  }
+
+  const WORLD_W = 1400, WORLD_H = 1100;
+  const player = { x: 420, y: 420, speed: 3.6, frame: 0 };
+  const cam = { x: 0, y: 0 };
 
   const trees = [
     { x: 160, y: 260, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 240, y: 680, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 1150, y: 260, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 1280, y: 460, hp: 3, maxHp: 3, type: 'oak' },
-    { x: 1180, y: 740, hp: 3, maxHp: 3, type: 'sakura' },
-    { x: 1380, y: 820, hp: 3, maxHp: 3, type: 'oak' }
+    { x: 220, y: 680, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 1060, y: 260, hp: 3, maxHp: 3, type: 'oak' },
+    { x: 1180, y: 470, hp: 3, maxHp: 3, type: 'sakura' },
+    { x: 1120, y: 740, hp: 3, maxHp: 3, type: 'oak' }
   ];
 
   const rocks = [
-    { x: 1080, y: 620, hp: 3 },
-    { x: 1220, y: 650, hp: 3 },
-    { x: 1340, y: 610, hp: 3 }
+    { x: 980, y: 610, hp: 3 },
+    { x: 1100, y: 640, hp: 3 },
+    { x: 1200, y: 600, hp: 3 }
   ];
 
   const npcs = [
-    { id: 'pierre', name: 'Торговец Пьер', x: 860, y: 290, coat: '#2b59c3', hair: '#5c3822' },
-    { id: 'clint', name: 'Кузнец Клинт', x: 1020, y: 290, coat: '#7a4419', hair: '#2b1d0e' },
-    { id: 'girl', name: 'Любимая ❤️', x: 640, y: 640, coat: '#ff4d8d', hair: '#d97736' }
+    { id: 'pierre', name: 'Пьер', x: 820, y: 290, coat: '#2b59c3', hair: '#5c3822' },
+    { id: 'clint', name: 'Клинт', x: 960, y: 290, coat: '#7a4419', hair: '#2b1d0e' },
+    { id: 'girl', name: 'Любимая ❤️', x: 620, y: 620, coat: '#ff4d8d', hair: '#d97736' }
   ];
 
   const animals = [
-    { type: '🐔', x: 250, y: 480, vx: 0.35, vy: 0.18 },
-    { type: '🐄', x: 210, y: 540, vx: -0.25, vy: 0.16 },
-    { type: '🐈', x: 490, y: 390, vx: 0.45, vy: -0.18 },
-    { type: '🐎', x: 310, y: 360, vx: 0, vy: 0 }
+    { type: '🐔', x: 250, y: 480, vx: 0.35, vy: 0.16 },
+    { type: '🐄', x: 210, y: 540, vx: -0.22, vy: 0.14 },
+    { type: '🐈', x: 470, y: 390, vx: 0.4, vy: -0.16 }
   ];
 
   function getPlotRect(i) {
     const col = i % 6;
     const row = Math.floor(i / 6);
-    return { x: 480 + col * 52, y: 440 + row * 52, w: 46, h: 46 };
+    return { x: 460 + col * 52, y: 435 + row * 52, w: 46, h: 46 };
   }
 
   let joyX = 0, joyY = 0;
   const joyZone = document.getElementById('joy-zone');
   const joyKnob = document.getElementById('joy-knob');
 
-  joyZone.addEventListener('touchmove', (e) => {
-    const rect = joyZone.getBoundingClientRect();
-    const dx = e.touches[0].clientX - (rect.left + rect.width / 2);
-    const dy = e.touches[0].clientY - (rect.top + rect.height / 2);
-    const dist = Math.min(36, Math.hypot(dx, dy));
-    const ang = Math.atan2(dy, dx);
-    joyX = (Math.cos(ang) * dist) / 36;
-    joyY = (Math.sin(ang) * dist) / 36;
-    joyKnob.style.transform = `translate(${joyX * 26}px, ${joyY * 26}px)`;
-  }, { passive: true });
+  if (joyZone && joyKnob) {
+    joyZone.addEventListener('touchmove', (e) => {
+      const rect = joyZone.getBoundingClientRect();
+      const dx = e.touches[0].clientX - (rect.left + rect.width / 2);
+      const dy = e.touches[0].clientY - (rect.top + rect.height / 2);
+      const dist = Math.min(36, Math.hypot(dx, dy));
+      const ang = Math.atan2(dy, dx);
+      joyX = (Math.cos(ang) * dist) / 36;
+      joyY = (Math.sin(ang) * dist) / 36;
+      joyKnob.style.transform = `translate(${joyX * 26}px, ${joyY * 26}px)`;
+    }, { passive: true });
 
-  joyZone.addEventListener('touchend', () => {
-    joyX = 0; joyY = 0;
-    joyKnob.style.transform = 'translate(0, 0)';
-  });
+    joyZone.addEventListener('touchend', () => {
+      joyX = 0; joyY = 0;
+      joyKnob.style.transform = 'translate(0, 0)';
+    });
+  }
 
   const keys = {};
   window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
@@ -133,7 +246,7 @@
       }
     }
 
-    if (Math.hypot(player.x - 560, player.y - 350) < 75) {
+    if (Math.hypot(player.x - 555, player.y - 345) < 75) {
       if (state.cropsBag > 0) {
         const earned = state.cropsBag * 45;
         state.gold += earned;
@@ -206,12 +319,14 @@
     }
   }
 
-  document.getElementById('btn-farm-action').addEventListener('click', performAction);
+  const btnAction = document.getElementById('btn-farm-action');
+  if (btnAction) btnAction.addEventListener('click', performAction);
 
   function openNpcModal(npc) {
     const modal = document.getElementById('sdv-modal');
     const title = document.getElementById('sdv-modal-title');
     const body = document.getElementById('sdv-modal-body');
+    if (!modal || !title || !body) return;
     title.textContent = npc.name;
     body.innerHTML = '';
 
@@ -237,8 +352,8 @@
       });
     } else if (npc.id === 'clint') {
       const upgrades = [
-        { label: `🌱 Расширить огород (+6 грядок, сейчас ${state.plotsCount}/24)`, cost: 200, fn: () => { state.plotsCount = Math.min(24, state.plotsCount + 6); } },
-        { label: `🪓 Улучшить топор (ур. ${state.axeLevel + 1})`, cost: 250, fn: () => { state.axeLevel++; } }
+        { label: `🌱 Грядки (${state.plotsCount}/24)`, cost: 200, fn: () => { state.plotsCount = Math.min(24, state.plotsCount + 6); } },
+        { label: `🪓 Топор ур. ${state.axeLevel + 1}`, cost: 250, fn: () => { state.axeLevel++; } }
       ];
       upgrades.forEach((up) => {
         const row = document.createElement('div');
@@ -255,130 +370,90 @@
         body.appendChild(row);
       });
     } else {
-      body.innerHTML = `<p style="font-size:22px;line-height:1.3">«Привет! Как красиво ты обустроил нашу ферму ❤️ Подари мне ягоду или вырасти звёздный плод!»</p>`;
+      body.innerHTML = `<p style="font-size:20px;line-height:1.3">«Привет! Как красиво ты обустроил нашу ферму ❤️ Подари мне ягоду или вырасти звёздный плод!»</p>`;
     }
 
     modal.classList.remove('hidden');
   }
 
-  document.getElementById('sdv-modal-close').onclick = () => {
-    document.getElementById('sdv-modal').classList.add('hidden');
-  };
+  const btnCloseModal = document.getElementById('sdv-modal-close');
+  if (btnCloseModal) {
+    btnCloseModal.onclick = () => {
+      document.getElementById('sdv-modal').classList.add('hidden');
+    };
+  }
 
   window.resizeFarm = function () {
     const sec = document.getElementById('tab-farm');
-    canvas.width = sec.clientWidth;
-    canvas.height = sec.clientHeight;
+    if (!sec) return;
+    canvas.width = sec.clientWidth || window.innerWidth;
+    canvas.height = sec.clientHeight || window.innerHeight;
   };
 
-  function drawFarmHouse(x, y, t) {
-    ctx.fillStyle = 'rgba(20, 40, 15, 0.28)';
-    ctx.fillRect(x + 8, y + 148, 184, 18);
+  function drawHouseFrom128(x, y, t) {
+    const src = getSource128();
+    ctx.fillStyle = 'rgba(15, 30, 10, 0.3)';
+    ctx.fillRect(x + 12, y + 142, 168, 16);
 
-    // Дымоход и дым
-    ctx.fillStyle = '#6c757d';
-    ctx.fillRect(x + 136, y + 8, 22, 42);
-    ctx.fillStyle = '#495057';
-    ctx.fillRect(x + 132, y + 4, 30, 6);
-    const puffY = (t * 0.02) % 24;
+    ctx.drawImage(src, 0, 0, 64, 64, x, y, 192, 160);
+
+    const puffY = (t * 0.022) % 24;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.fillRect(x + 142, y - 8 - puffY, 10, 8);
-    ctx.fillRect(x + 148, y - 16 - puffY * 1.2, 8, 8);
-
-    // Стены
-    ctx.fillStyle = '#c68642';
-    ctx.fillRect(x + 16, y + 74, 168, 76);
-    ctx.fillStyle = '#a86b2d';
-    for (let sy = y + 82; sy < y + 146; sy += 10) {
-      ctx.fillRect(x + 16, sy, 168, 2);
-    }
-
-    // Крыша
-    ctx.fillStyle = '#b84a27';
-    ctx.beginPath();
-    ctx.moveTo(x + 4, y + 78);
-    ctx.lineTo(x + 100, y + 20);
-    ctx.lineTo(x + 196, y + 78);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#6e2510';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // Дверь и крыльцо
-    ctx.fillStyle = '#6b3e18';
-    ctx.fillRect(x + 84, y + 102, 32, 48);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(x + 108, y + 124, 5, 5);
-    ctx.fillStyle = '#8d5524';
-    ctx.fillRect(x + 76, y + 148, 48, 8);
-
-    // Окна
-    [x + 34, x + 130].forEach((wx) => {
-      ctx.fillStyle = '#4a2c11';
-      ctx.fillRect(wx, y + 98, 36, 32);
-      ctx.fillStyle = '#ffe680';
-      ctx.fillRect(wx + 4, y + 102, 12, 10);
-      ctx.fillRect(wx + 20, y + 102, 12, 10);
-      ctx.fillRect(wx + 4, y + 116, 12, 10);
-      ctx.fillRect(wx + 20, y + 116, 12, 10);
-    });
+    ctx.fillRect(x + 132, y - 6 - puffY, 10, 8);
+    ctx.fillRect(x + 138, y - 15 - puffY * 1.15, 8, 8);
   }
 
-  function drawPixelTree(tr, t) {
-    ctx.fillStyle = 'rgba(20, 40, 15, 0.25)';
+  function drawTreeFrom128(tr, t) {
+    const src = getSource128();
+    ctx.fillStyle = 'rgba(15, 30, 10, 0.28)';
     ctx.fillRect(tr.x - 24, tr.y + 6, 48, 12);
 
-    ctx.fillStyle = '#6b3e18';
+    ctx.fillStyle = '#5c3414';
     ctx.fillRect(tr.x - 9, tr.y - 24, 18, 34);
-    ctx.fillStyle = '#4a290e';
-    ctx.fillRect(tr.x - 9, tr.y - 24, 5, 34);
+    ctx.strokeStyle = '#2d1808';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(tr.x - 9, tr.y - 24, 18, 34);
 
     const sway = Math.round(Math.sin(t * 0.002 + tr.x) * 2);
-    const mainCol = tr.type === 'sakura' ? '#ff9ebb' : '#2d7a3e';
-    const hiCol = tr.type === 'sakura' ? '#ffc2d4' : '#4ca64c';
-    const shCol = tr.type === 'sakura' ? '#d96b90' : '#1e542b';
-
-    ctx.fillStyle = shCol;
-    ctx.fillRect(tr.x - 36 + sway, tr.y - 68, 72, 48);
-    ctx.fillStyle = mainCol;
-    ctx.fillRect(tr.x - 32 + sway, tr.y - 74, 64, 46);
-    ctx.fillRect(tr.x - 22 + sway, tr.y - 84, 44, 14);
-    ctx.fillStyle = hiCol;
-    ctx.fillRect(tr.x - 26 + sway, tr.y - 70, 22, 14);
-    ctx.fillRect(tr.x - 16 + sway, tr.y - 80, 20, 8);
+    const sx = tr.type === 'sakura' ? 96 : 64;
+    ctx.drawImage(src, sx, 0, 32, 32, tr.x - 38 + sway, tr.y - 82, 76, 66);
   }
 
   function drawCharacter(x, y, coat, hair, hatColor = null, bob = 0) {
-    // Тень
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     ctx.fillRect(x - 12, y + 6, 24, 6);
-    // Ноги
-    ctx.fillStyle = '#2d3748';
+
+    ctx.fillStyle = '#263248';
     ctx.fillRect(x - 8, y - 4 + bob, 6, 10);
     ctx.fillRect(x + 2, y - 4 + bob, 6, 10);
-    // Тело
+
     ctx.fillStyle = coat;
     ctx.fillRect(x - 11, y - 20 + bob, 22, 17);
-    // Голова
+    ctx.strokeStyle = '#181020';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - 11, y - 20 + bob, 22, 17);
+
     ctx.fillStyle = '#ffdbac';
     ctx.fillRect(x - 9, y - 35 + bob, 18, 15);
-    // Глаза
-    ctx.fillStyle = '#1a1228';
+    ctx.strokeRect(x - 9, y - 35 + bob, 18, 15);
+
+    ctx.fillStyle = '#140c1c';
     ctx.fillRect(x - 5, y - 28 + bob, 3, 4);
     ctx.fillRect(x + 2, y - 28 + bob, 3, 4);
-    // Волосы / шляпа
+
     ctx.fillStyle = hair;
     ctx.fillRect(x - 9, y - 37 + bob, 18, 5);
+
     if (hatColor) {
       ctx.fillStyle = hatColor;
       ctx.fillRect(x - 14, y - 39 + bob, 28, 4);
       ctx.fillRect(x - 9, y - 45 + bob, 18, 6);
+      ctx.strokeRect(x - 14, y - 39 + bob, 28, 4);
     }
   }
 
   function renderFarm(t = 0) {
-    if (!canvas.width) window.resizeFarm();
+    if (!canvas.width || !canvas.height) window.resizeFarm();
     ctx.imageSmoothingEnabled = false;
 
     let mx = joyX, my = joyY;
@@ -387,42 +462,51 @@
     if (keys['a'] || keys['arrowleft']) mx = -1;
     if (keys['d'] || keys['arrowright']) mx = 1;
 
-    if (mx || my) {
+    const moving = Math.abs(mx) > 0.05 || Math.abs(my) > 0.05;
+    if (moving) {
       player.x = Math.max(80, Math.min(WORLD_W - 80, player.x + mx * player.speed));
-      player.y = Math.max(120, Math.min(WORLD_H - 80, player.y + my * player.speed));
-      player.frame += 0.18;
+      player.y = Math.max(130, Math.min(WORLD_H - 80, player.y + my * player.speed));
+      player.frame += 0.2;
     }
 
-    const camX = Math.max(0, Math.min(WORLD_W - canvas.width, player.x - canvas.width / 2));
-    const camY = Math.max(0, Math.min(WORLD_H - canvas.height, player.y - canvas.height / 2));
+    const targetCamX = Math.max(0, Math.min(Math.max(0, WORLD_W - canvas.width), player.x - canvas.width / 2));
+    const targetCamY = Math.max(0, Math.min(Math.max(0, WORLD_H - canvas.height), player.y - canvas.height / 2));
+    cam.x += (targetCamX - cam.x) * 0.16;
+    cam.y += (targetCamY - cam.y) * 0.16;
 
     ctx.save();
-    ctx.translate(-Math.round(camX), -Math.round(camY));
+    ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
 
-    for (let y = 0; y < WORLD_H; y += 48) {
-      for (let x = 0; x < WORLD_W; x += 48) {
-        ctx.fillStyle = ((x + y) / 48) % 2 === 0 ? '#5ea832' : '#569c2c';
-        ctx.fillRect(x, y, 48, 48);
-        ctx.fillStyle = '#478722';
-        ctx.fillRect(x + 12, y + 18, 4, 4);
-        ctx.fillRect(x + 34, y + 32, 4, 4);
+    const src = getSource128();
+    for (let y = 0; y < WORLD_H; y += 64) {
+      for (let x = 0; x < WORLD_W; x += 64) {
+        ctx.drawImage(src, 64, 32, 32, 32, x, y, 64, 64);
       }
     }
 
-    ctx.fillStyle = '#d9a760';
-    ctx.fillRect(380, 380, 520, 44);
-    ctx.fillRect(860, 240, 48, 220);
+    // Тропинки из текстуры 128x128
+    for (let x = 384; x < 896; x += 48) {
+      ctx.drawImage(src, 96, 32, 32, 32, x, 384, 48, 48);
+    }
+    for (let y = 240; y < 440; y += 48) {
+      ctx.drawImage(src, 96, 32, 32, 32, 840, y, 48, 48);
+    }
+
+    // Площадь торговцев
     ctx.fillStyle = '#9e9589';
-    ctx.fillRect(820, 220, 260, 120);
+    ctx.fillRect(790, 215, 240, 115);
+    ctx.strokeStyle = '#5c554c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(790, 215, 240, 115);
 
+    // Речка внизу
     ctx.fillStyle = '#2b7bbb';
-    ctx.fillRect(0, 960, WORLD_W, 240);
-    ctx.fillStyle = '#6ec1ff';
-    ctx.fillRect(0, 960, WORLD_W, 10);
+    ctx.fillRect(0, 900, WORLD_W, 200);
+    ctx.fillStyle = '#72c6ff';
+    ctx.fillRect(0, 900, WORLD_W, 8);
 
-    drawFarmHouse(360, 175, t);
-
-    // Ящик сбыта
+    // Домик и ящик сбыта
+    drawHouseFrom128(355, 175, t);
     ctx.fillStyle = '#4a2810';
     ctx.fillRect(543, 328, 40, 36);
     ctx.fillStyle = '#9c5a26';
@@ -450,15 +534,16 @@
     }
 
     trees.forEach((tr) => {
-      if (tr.hp > 0) drawPixelTree(tr, t);
+      if (tr.hp > 0) drawTreeFrom128(tr, t);
     });
 
     rocks.forEach((rk) => {
       if (rk.hp <= 0) return;
       ctx.fillStyle = '#6c757d';
       ctx.fillRect(rk.x - 18, rk.y - 14, 36, 28);
-      ctx.fillStyle = '#adb5bd';
-      ctx.fillRect(rk.x - 14, rk.y - 10, 14, 8);
+      ctx.strokeStyle = '#2b3035';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rk.x - 18, rk.y - 14, 36, 28);
       ctx.fillStyle = '#e07a5f';
       ctx.fillRect(rk.x - 4, rk.y - 4, 8, 8);
     });
@@ -466,8 +551,8 @@
     animals.forEach((an) => {
       an.x += an.vx;
       an.y += an.vy;
-      if (an.x < 170 || an.x > 460) an.vx *= -1;
-      if (an.y < 380 || an.y > 580) an.vy *= -1;
+      if (an.x < 170 || an.x > 450) an.vx *= -1;
+      if (an.y < 380 || an.y > 570) an.vy *= -1;
       ctx.font = '26px serif';
       ctx.textAlign = 'center';
       ctx.fillText(an.type, an.x, an.y);
@@ -478,10 +563,13 @@
       ctx.fillStyle = '#fff';
       ctx.font = '16px "VT323", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(npc.name, npc.x, npc.y - 46);
+      ctx.strokeStyle = '#140c1c';
+      ctx.lineWidth = 3;
+      ctx.strokeText(npc.name, npc.x, npc.y - 44);
+      ctx.fillText(npc.name, npc.x, npc.y - 44);
     });
 
-    const bob = (mx || my) ? Math.sin(player.frame) * 3 : 0;
+    const bob = moving ? Math.sin(player.frame) * 3 : 0;
     drawCharacter(player.x, player.y, '#1d4ed8', '#eab308', '#facc15', bob);
 
     ctx.restore();
