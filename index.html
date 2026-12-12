@@ -3,16 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#04060E" />
-  <title>ХОЛОД // ICE + ROSE — Для тебя ♥</title>
+  <meta name="theme-color" content="#070b14" />
+  <title>ХОЛОД</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <style>
-    /* ХОЛОД // ICE + ROSE — Pixel Night Scene & Bass Sync Overlay */
-    #kholod-pixel-canvas {
+    :root {
+      --bg: #070b14;
+      --panel: rgba(12, 18, 32, 0.88);
+      --panel-border: rgba(130, 180, 255, 0.22);
+      --text: #eef6ff;
+      --muted: #9bb3d1;
+      --ice: #69d2ff;
+      --rose: #ff5d8f;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
+      overflow: hidden;
+    }
+
+    #tab-heart {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: radial-gradient(circle at 50% 25%, #13223e 0%, #090e1a 65%, #050811 100%);
+      overflow: hidden;
+    }
+
+    canvas#scene {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -23,139 +58,327 @@
       pointer-events: none;
     }
 
-    #tab-heart .hero-vignette,
-    #tab-heart .hero-top,
-    #tab-heart #remote-feature-slot,
-    #tab-heart .karaoke-box,
-    #tab-heart .hero-player-bar {
-      position: relative;
-      z-index: 5;
-    }
-
-    #tab-heart .hero-vignette {
+    canvas#hero-canvas {
       position: absolute;
       inset: 0;
+      width: 100%;
+      height: 100%;
       z-index: 2;
       pointer-events: none;
-      background: radial-gradient(circle at 50% 35%, rgba(19, 34, 62, 0.12) 0%, rgba(5, 8, 17, 0.68) 100%);
     }
 
-    .kholod-mode-pill {
-      display: inline-flex;
+    .topbar {
+      position: relative;
+      z-index: 5;
+      display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.8px;
-      color: #69d2ff;
-      background: rgba(12, 22, 40, 0.82);
-      border: 1px solid rgba(105, 210, 255, 0.35);
-      text-shadow: 0 0 10px rgba(105, 210, 255, 0.45);
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: linear-gradient(to bottom, rgba(5, 9, 18, 0.82), rgba(5, 9, 18, 0));
+      pointer-events: none;
+    }
+
+    .topbar > * {
+      pointer-events: auto;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--ice);
+      text-shadow: 0 0 12px rgba(105, 210, 255, 0.45);
+      cursor: pointer;
       user-select: none;
     }
 
-    .kholod-mode-pill.beat {
-      color: #ff7aa5;
-      border-color: rgba(255, 93, 143, 0.65);
-      box-shadow: 0 0 14px rgba(255, 93, 143, 0.3);
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 1px;
     }
 
-    .kholod-start-banner {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      transform: translate(-50%, -50%);
-      z-index: 8;
-      width: min(360px, calc(100% - 32px));
-      padding: 18px 20px;
-      text-align: center;
-      background: rgba(9, 15, 28, 0.9);
-      border: 1px solid rgba(105, 210, 255, 0.32);
-      border-radius: 12px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
-      transition: opacity 0.25s ease, transform 0.25s ease;
+    .controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
-    .kholod-start-banner.hidden {
-      opacity: 0;
-      transform: translate(-50%, -46%);
+    button, .file-btn {
+      background: rgba(16, 25, 45, 0.85);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      padding: 7px 12px;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    button:hover, .file-btn:hover {
+      border-color: var(--ice);
+      background: rgba(24, 38, 68, 0.95);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.primary {
+      border-color: var(--rose);
+      box-shadow: 0 0 14px rgba(255, 93, 143, 0.22);
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .bottom-hud {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 0 18px 66px;
       pointer-events: none;
     }
 
-    .kholod-start-banner h2 {
-      font-size: 15px;
-      letter-spacing: 2px;
-      color: #eef6ff;
-      margin-bottom: 6px;
+    .bottom-hud > * {
+      pointer-events: auto;
     }
 
-    .kholod-start-banner p {
-      font-size: 12px;
-      color: #9bb3d1;
-      margin-bottom: 14px;
+    .lyric-box {
+      width: min(820px, 100%);
+      min-height: 76px;
+      padding: 14px 20px;
+      background: rgba(8, 13, 24, 0.72);
+      border: 1px solid rgba(105, 210, 255, 0.25);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
     }
 
-    .kholod-start-btn {
-      padding: 9px 18px;
-      border-radius: 8px;
-      border: 1px solid #ff5d8f;
-      background: rgba(255, 93, 143, 0.16);
+    .lyric-main {
+      font-size: clamp(16px, 2.4vw, 24px);
+      font-weight: 700;
       color: #ffffff;
-      font-weight: 800;
+      text-shadow: 0 0 14px rgba(105, 210, 255, 0.4), 0 2px 0 #000;
+      transition: transform 0.08s ease, text-shadow 0.08s ease;
+    }
+
+    .lyric-main.beat {
+      transform: scale(1.03);
+      text-shadow: 0 0 18px rgba(255, 93, 143, 0.55), 0 2px 0 #000;
+    }
+
+    .lyric-next {
       font-size: 12px;
-      letter-spacing: 1px;
+      color: var(--muted);
+    }
+
+    .scrubber-wrap {
+      width: min(820px, 100%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    input[type="range"]#scrubber {
+      flex: 1;
+      accent-color: var(--ice);
       cursor: pointer;
     }
 
-    .kholod-start-btn:hover {
-      background: rgba(255, 93, 143, 0.28);
+    .editor-drawer {
+      position: fixed;
+      top: 60px;
+      right: 16px;
+      bottom: 62px;
+      width: min(460px, calc(100vw - 32px));
+      z-index: 15;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.75);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .editor-drawer.open {
+      display: flex;
+    }
+
+    .editor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    .editor-header h2 {
+      font-size: 13px;
+      letter-spacing: 1.5px;
+      color: var(--ice);
+    }
+
+    .editor-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      background: rgba(6, 10, 19, 0.5);
+    }
+
+    .cues-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .cue-row {
+      display: grid;
+      grid-template-columns: 78px 1fr auto;
+      gap: 6px;
+      align-items: center;
+      padding: 8px;
+      background: rgba(18, 28, 48, 0.7);
+      border: 1px solid rgba(130, 180, 255, 0.14);
+    }
+
+    .cue-row.current {
+      border-color: var(--rose);
+      background: rgba(45, 22, 42, 0.65);
+    }
+
+    .cue-row input {
+      width: 100%;
+      background: rgba(5, 9, 17, 0.85);
+      border: 1px solid rgba(130, 180, 255, 0.22);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 5px 7px;
+    }
+
+    .cue-row input.time-input {
+      text-align: center;
+      color: var(--ice);
+    }
+
+    .cue-btns {
+      display: flex;
+      gap: 4px;
+    }
+
+    .cue-btns button {
+      padding: 4px 7px;
+      font-size: 11px;
+    }
+
+    .editor-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--panel-border);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .compat-hidden {
+      display: none !important;
     }
   </style>
 </head>
 <body>
 
   <section id="tab-heart" class="screen active">
+    <canvas id="scene"></canvas>
     <canvas id="hero-canvas"></canvas>
-    <canvas id="kholod-pixel-canvas"></canvas>
-    <div class="hero-vignette"></div>
 
-    <div class="hero-top">
-      <div class="hero-track-info">
-        <div class="disc-badge" id="disc-badge">♥</div>
-        <div>
-          <div id="hero-title" class="pixel-badge" style="cursor: pointer; user-select: none;">ХОЛОД // ICE + ROSE</div>
-          <div class="hero-sub" id="hero-subtitle">Нажми на экран, чтобы запустить музыку</div>
-        </div>
+    <header class="topbar">
+      <div class="brand">
+        <div id="hero-title" class="brand-title">ХОЛОД</div>
+        <div id="hero-subtitle" class="brand-sub">BASS SYNC - 159 BPM • PIXEL NIGHT</div>
       </div>
-      <div class="hero-controls">
-        <span id="kinetic-badge" class="kinetic-badge kholod-mode-pill">BASS SYNC · 159 BPM</span>
-        <button id="btn-effect" class="pixel-btn-mini" title="Эффект">🌸</button>
-        <button id="btn-play" class="pixel-btn-mini">▶</button>
+
+      <div class="controls">
+        <button id="playBtn" class="primary">▶ Play</button>
+        <label class="file-btn" for="audioInput">♪ Аудиофайл</label>
+        <input type="file" id="audioInput" accept="audio/*" />
+        <button id="editorBtn">✎ Редактор</button>
+        <button id="fullscreenBtn">⛶ Fullscreen</button>
       </div>
-    </div>
+    </header>
 
-    <div id="remote-feature-slot" style="position:relative;z-index:11;margin:8px 12px 0;"></div>
+    <div id="remote-feature-slot" style="position:relative;z-index:11;margin:0 18px;"></div>
 
-    <div id="kholod-start-banner" class="kholod-start-banner">
-      <h2>ХОЛОД // ICE + ROSE</h2>
-      <p>Нажми Play, чтобы запустить холод</p>
-      <button type="button" id="kholod-overlay-play" class="kholod-start-btn">▶ Запустить холод</button>
-    </div>
-
-    <div class="karaoke-box">
-      <div id="lyric-prev" class="lyric-line prev"></div>
-      <div id="lyric-curr" class="lyric-line curr anim-spark">♪ Вступление... ♪</div>
-      <div id="lyric-next" class="lyric-line next">И если ты растаешь, я зажгу снова пожар</div>
-    </div>
-
-    <div class="hero-player-bar">
-      <span id="time-cur" class="time-txt">0:00</span>
-      <div class="progress-track" id="progress-track">
-        <div class="progress-fill" id="progress-fill"></div>
+    <footer class="bottom-hud">
+      <div class="lyric-box">
+        <div id="lyricMain" class="lyric-main">♪ Вступление... ♪</div>
+        <div id="lyricNext" class="lyric-next">Следующая: —</div>
       </div>
-      <span id="time-dur" class="time-txt" style="text-align:right;">0:00</span>
+
+      <div class="scrubber-wrap">
+        <span id="timeCurrent">00:00.0</span>
+        <input type="range" id="scrubber" min="0" max="180" step="0.05" value="0" />
+        <span id="timeTotal">03:00.0</span>
+      </div>
+    </footer>
+
+    <aside id="editorDrawer" class="editor-drawer">
+      <div class="editor-header">
+        <h2>РЕДАКТОР СТРОК И ТАЙМИНГОВ</h2>
+        <button id="closeEditorBtn">✕</button>
+      </div>
+
+      <div class="editor-actions">
+        <button id="addCueBtn">+ Строка</button>
+        <button id="stampNowBtn">⏱ Метка сейчас</button>
+        <button id="exportJsonBtn">↓ JSON</button>
+        <label class="file-btn" for="importJsonInput">↑ JSON</label>
+        <input type="file" id="importJsonInput" accept="application/json" />
+        <button id="resetCuesBtn">↺ Сброс</button>
+      </div>
+
+      <div id="cuesList" class="cues-list"></div>
+
+      <div class="editor-footer">
+        <span>Автосохранение в браузере</span>
+        <span id="cueCount">0 строк</span>
+      </div>
+    </aside>
+
+    <div class="compat-hidden" aria-hidden="true">
+      <span id="disc-badge">♥</span>
+      <span id="kinetic-badge">Удар</span>
+      <button id="btn-effect">🌸</button>
+      <button id="btn-play">▶</button>
+      <div id="lyric-prev"></div>
+      <div id="lyric-curr"></div>
+      <div id="lyric-next"></div>
+      <span id="time-cur">0:00</span>
+      <div id="progress-track"><div id="progress-fill"></div></div>
+      <span id="time-dur">0:00</span>
     </div>
 
     <audio id="bg-audio" src="assets/song.mp3" preload="auto" loop crossorigin="anonymous"></audio>
@@ -284,22 +507,50 @@
   <script>
     (function () {
       const BPM = 159;
-      const PIXEL_W = 320;
-      const PIXEL_H = 180;
+      const STORAGE_KEY = "kholod_cues_v1";
 
-      const canvas = document.getElementById("kholod-pixel-canvas");
+      const DEFAULT_CUES = [
+        { time: 0.0, text: "♪ Вступление... ♪" },
+        { time: 6.0, text: "Холод внутри, но снаружи огонь" },
+        { time: 11.5, text: "Лёд на ресницах и роза в ладонь" },
+        { time: 17.0, text: "Ночь забирает остатки тепла" },
+        { time: 22.5, text: "И если ты растаешь, я зажгу снова пожар" }
+      ];
+
+      let cues = loadCues();
+      let isPlaying = false;
+      let simTime = 0;
+      let lastFrameTs = performance.now();
+      let hasLocalAudio = false;
+
+      let audioCtx = null;
+      let analyser = null;
+      let freqData = null;
+
+      const canvas = document.getElementById("scene");
       const ctx = canvas.getContext("2d");
       const audio = document.getElementById("bg-audio");
-      const playBtn = document.getElementById("btn-play");
-      const overlayPlayBtn = document.getElementById("kholod-overlay-play");
-      const startBanner = document.getElementById("kholod-start-banner");
-      const kineticBadge = document.getElementById("kinetic-badge");
-      const titleEl = document.getElementById("hero-title");
-      const lyricCurr = document.getElementById("lyric-curr");
-      const lyricNext = document.getElementById("lyric-next");
+      const playBtn = document.getElementById("playBtn");
+      const audioInput = document.getElementById("audioInput");
+      const editorBtn = document.getElementById("editorBtn");
+      const closeEditorBtn = document.getElementById("closeEditorBtn");
+      const editorDrawer = document.getElementById("editorDrawer");
+      const fullscreenBtn = document.getElementById("fullscreenBtn");
+      const lyricMain = document.getElementById("lyricMain");
+      const lyricNext = document.getElementById("lyricNext");
+      const scrubber = document.getElementById("scrubber");
+      const timeCurrent = document.getElementById("timeCurrent");
+      const timeTotal = document.getElementById("timeTotal");
+      const cuesList = document.getElementById("cuesList");
+      const cueCount = document.getElementById("cueCount");
+      const addCueBtn = document.getElementById("addCueBtn");
+      const stampNowBtn = document.getElementById("stampNowBtn");
+      const exportJsonBtn = document.getElementById("exportJsonBtn");
+      const importJsonInput = document.getElementById("importJsonInput");
+      const resetCuesBtn = document.getElementById("resetCuesBtn");
 
-      if (!canvas || !ctx) return;
-
+      const PIXEL_W = 320;
+      const PIXEL_H = 180;
       const pixelCanvas = document.createElement("canvas");
       pixelCanvas.width = PIXEL_W;
       pixelCanvas.height = PIXEL_H;
@@ -311,7 +562,7 @@
         phase: Math.random() * Math.PI * 2
       }));
 
-      const snow = Array.from({ length: 70 }, () => ({
+      const snow = Array.from({ length: 85 }, () => ({
         x: Math.random() * PIXEL_W,
         y: Math.random() * PIXEL_H,
         vy: 14 + Math.random() * 24,
@@ -319,34 +570,138 @@
         size: Math.random() > 0.75 ? 2 : 1
       }));
 
-      let simTime = 0;
-      let lastTs = performance.now();
+      const sparks = Array.from({ length: 24 }, () => ({
+        x: Math.random() * PIXEL_W,
+        y: 80 + Math.random() * 90,
+        vy: -12 - Math.random() * 22,
+        vx: -8 + Math.random() * 16,
+        life: Math.random()
+      }));
 
-      function resizeCanvas() {
-        const rect = canvas.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      function loadCues() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [...DEFAULT_CUES];
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) {
+            return parsed
+              .map(c => ({ time: Math.max(0, Number(c.time) || 0), text: String(c.text || "") }))
+              .sort((a, b) => a.time - b.time);
+          }
+        } catch (_) {}
+        return [...DEFAULT_CUES];
       }
 
-      function getNowSec(dt) {
-        const isAudioActive = audio && !audio.paused && !Number.isNaN(audio.currentTime);
-        if (isAudioActive) {
-          simTime = audio.currentTime;
-          startBanner?.classList.add("hidden");
-        } else if (startBanner?.classList.contains("hidden")) {
-          simTime += dt;
+      function saveCues() {
+        cues.sort((a, b) => a.time - b.time);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cues));
+        renderEditor();
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Number(sec) || 0);
+        const mins = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${String(mins).padStart(2, "0")}:${rem.toFixed(1).padStart(4, "0")}`;
+      }
+
+      function getCurrentTime() {
+        if (audio && !Number.isNaN(audio.currentTime) && (hasLocalAudio || !audio.paused)) {
+          return audio.currentTime;
         }
         return simTime;
       }
 
-      function getBassPulse(nowSec) {
-        const beatSec = 60 / BPM;
-        const phase = (nowSec % beatSec) / beatSec;
-        return Math.pow(Math.max(0, 1 - phase * 2.2), 2);
+      function setCurrentTime(sec) {
+        const clamped = Math.max(0, Number(sec) || 0);
+        simTime = clamped;
+        if (audio && audio.duration) {
+          audio.currentTime = Math.min(clamped, audio.duration);
+        }
+        scrubber.value = clamped;
+        timeCurrent.textContent = formatTime(clamped);
       }
 
-      function drawScene(nowSec, bass) {
+      function setupAudioGraph() {
+        if (audioCtx || !audio) return;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+          const source = audioCtx.createMediaElementSource(audio);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          freqData = new Uint8Array(analyser.frequencyBinCount);
+          source.connect(analyser);
+          analyser.connect(audioCtx.destination);
+        } catch (_) {}
+      }
+
+      async function togglePlay(forcePlay = null) {
+        const targetPlay = forcePlay !== null ? forcePlay : !isPlaying;
+        if (targetPlay) {
+          setupAudioGraph();
+          if (audioCtx && audioCtx.state === "suspended") {
+            try { await audioCtx.resume(); } catch (_) {}
+          }
+          if (audio) {
+            try { await audio.play(); } catch (_) {}
+          }
+          isPlaying = true;
+          playBtn.textContent = "❚❚ Pause";
+        } else {
+          if (audio) {
+            audio.pause();
+          }
+          isPlaying = false;
+          playBtn.textContent = "▶ Play";
+        }
+        lastFrameTs = performance.now();
+      }
+
+      function getBassEnergy(nowSec) {
+        if (analyser && freqData && audio && !audio.paused) {
+          analyser.getByteFrequencyData(freqData);
+          let sum = 0;
+          const bins = 12;
+          for (let i = 0; i < bins; i++) sum += freqData[i];
+          return Math.min(1, (sum / (bins * 255)) * 1.45);
+        }
+        const beatSec = 60 / BPM;
+        const phase = (nowSec % beatSec) / beatSec;
+        return Math.pow(Math.max(0, 1 - phase * 2.2), 2) * (isPlaying || (audio && !audio.paused) ? 0.85 : 0.2);
+      }
+
+      function updateLyrics(nowSec) {
+        let activeIdx = -1;
+        for (let i = 0; i < cues.length; i++) {
+          if (nowSec >= cues[i].time) {
+            activeIdx = i;
+          } else {
+            break;
+          }
+        }
+
+        if (activeIdx >= 0) {
+          lyricMain.textContent = cues[activeIdx].text || " ";
+          const nextCue = cues[activeIdx + 1];
+          lyricNext.textContent = nextCue
+            ? `Следующая (${formatTime(nextCue.time)}): ${nextCue.text}`
+            : "Конец списка строк";
+        } else {
+          lyricMain.textContent = "♪ Вступление... ♪";
+          const firstCue = cues[0];
+          lyricNext.textContent = firstCue
+            ? `Первая строка в ${formatTime(firstCue.time)}: ${firstCue.text}`
+            : "Добавь строки в редакторе";
+        }
+
+        const rows = cuesList.querySelectorAll(".cue-row");
+        rows.forEach((row, idx) => {
+          row.classList.toggle("current", idx === activeIdx);
+        });
+      }
+
+      function drawPixelScene(nowSec, bass) {
         pctx.clearRect(0, 0, PIXEL_W, PIXEL_H);
 
         const skyColors = ["#070d1d", "#0c1730", "#132344", "#1b2e54"];
@@ -389,7 +744,6 @@
         pctx.fillStyle = "#223554";
         pctx.fillRect(0, 116, PIXEL_W, 3);
 
-        // Night pixel bench + ice rose accent
         const bx = 92;
         const by = 104;
         pctx.fillStyle = "#2b1d2e";
@@ -398,15 +752,6 @@
         pctx.fillStyle = "#171121";
         pctx.fillRect(bx + 3, by + 7, 3, 6);
         pctx.fillRect(bx + 28, by + 7, 3, 6);
-
-        const rx = 136;
-        const ry = 111;
-        pctx.fillStyle = "#2f7a4b";
-        pctx.fillRect(rx, ry, 2, 5);
-        pctx.fillStyle = bass > 0.45 ? "#ff7aa5" : "#ff4d82";
-        pctx.fillRect(rx - 1, ry - 2, 4, 3);
-        pctx.fillStyle = "#ffb3cb";
-        pctx.fillRect(rx, ry - 2, 2, 1);
 
         for (const fl of snow) {
           fl.x += fl.vx * (1 / 60);
@@ -422,53 +767,218 @@
           pctx.fillRect(Math.floor(fl.x), Math.floor(fl.y), fl.size, fl.size);
         }
 
+        for (const sp of sparks) {
+          sp.x += sp.vx * (1 / 60);
+          sp.y += sp.vy * (1 / 60) * (0.6 + bass * 1.4);
+          sp.life -= 0.015;
+          if (sp.life <= 0 || sp.y < 10) {
+            sp.x = Math.random() * PIXEL_W;
+            sp.y = 95 + Math.random() * 75;
+            sp.life = 0.6 + Math.random() * 0.4;
+          }
+          pctx.fillStyle = bass > 0.45 ? "#ff7aa5" : "#69d2ff";
+          pctx.fillRect(Math.floor(sp.x), Math.floor(sp.y), 1, 1);
+        }
+
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(pixelCanvas, 0, 0, canvas.width, canvas.height);
       }
 
-      function triggerStart() {
-        startBanner?.classList.add("hidden");
-        if (audio && audio.paused) {
-          audio.play().catch(() => {});
-        } else if (playBtn && audio && audio.paused) {
-          playBtn.click();
-        }
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       }
 
-      overlayPlayBtn?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        triggerStart();
+      function renderEditor() {
+        cuesList.innerHTML = "";
+        cueCount.textContent = `${cues.length} строк`;
+
+        cues.forEach((cue, idx) => {
+          const row = document.createElement("div");
+          row.className = "cue-row";
+
+          const timeInp = document.createElement("input");
+          timeInp.type = "number";
+          timeInp.step = "0.1";
+          timeInp.min = "0";
+          timeInp.className = "time-input";
+          timeInp.value = cue.time.toFixed(1);
+          timeInp.addEventListener("change", () => {
+            cue.time = Math.max(0, parseFloat(timeInp.value) || 0);
+            saveCues();
+          });
+
+          const textInp = document.createElement("input");
+          textInp.type = "text";
+          textInp.value = cue.text;
+          textInp.addEventListener("input", () => {
+            cue.text = textInp.value;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cues));
+            updateLyrics(getCurrentTime());
+          });
+
+          const btns = document.createElement("div");
+          btns.className = "cue-btns";
+
+          const jumpBtn = document.createElement("button");
+          jumpBtn.textContent = "▶";
+          jumpBtn.addEventListener("click", () => setCurrentTime(cue.time));
+
+          const delBtn = document.createElement("button");
+          delBtn.textContent = "🗑";
+          delBtn.addEventListener("click", () => {
+            cues.splice(idx, 1);
+            saveCues();
+          });
+
+          btns.append(jumpBtn, delBtn);
+          row.append(timeInp, textInp, btns);
+          cuesList.appendChild(row);
+        });
+      }
+
+      function loop(nowTs) {
+        const dt = Math.min(0.1, (nowTs - lastFrameTs) / 1000);
+        lastFrameTs = nowTs;
+
+        if (isPlaying && (!audio || audio.paused)) {
+          simTime += dt;
+        } else if (audio && !audio.paused && !Number.isNaN(audio.currentTime)) {
+          simTime = audio.currentTime;
+        }
+
+        const nowSec = getCurrentTime();
+        if (audio && audio.duration && !Number.isNaN(audio.duration)) {
+          scrubber.max = audio.duration.toFixed(2);
+          timeTotal.textContent = formatTime(audio.duration);
+        }
+
+        if (document.activeElement !== scrubber) {
+          scrubber.value = Math.min(nowSec, Number(scrubber.max));
+        }
+        timeCurrent.textContent = formatTime(nowSec);
+
+        const bass = getBassEnergy(nowSec);
+        lyricMain.classList.toggle("beat", bass > 0.55);
+
+        updateLyrics(nowSec);
+        drawPixelScene(nowSec, bass);
+
+        requestAnimationFrame(loop);
+      }
+
+      playBtn.addEventListener("click", () => togglePlay());
+
+      audioInput.addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !audio) return;
+        audio.src = URL.createObjectURL(file);
+        hasLocalAudio = true;
+        audio.onloadedmetadata = () => {
+          scrubber.max = audio.duration.toFixed(2);
+          timeTotal.textContent = formatTime(audio.duration);
+        };
+        togglePlay(true);
       });
 
       audio?.addEventListener("play", () => {
-        startBanner?.classList.add("hidden");
+        isPlaying = true;
+        playBtn.textContent = "❚❚ Pause";
       });
 
-      if (titleEl && !titleEl.textContent.trim()) {
-        titleEl.textContent = "ХОЛОД // ICE + ROSE";
-      }
-      if (lyricCurr && lyricCurr.textContent.includes("Нажми ▶")) {
-        lyricCurr.textContent = "♪ Вступление... ♪";
-      }
-      if (lyricNext && !lyricNext.textContent.trim()) {
-        lyricNext.textContent = "И если ты растаешь, я зажгу снова пожар";
-      }
+      audio?.addEventListener("pause", () => {
+        if (!hasLocalAudio) {
+          isPlaying = false;
+          playBtn.textContent = "▶ Play";
+        }
+      });
 
-      function frame(nowTs) {
-        const dt = Math.min(0.1, (nowTs - lastTs) / 1000);
-        lastTs = nowTs;
-        const nowSec = getNowSec(dt);
-        const bass = getBassPulse(nowSec);
+      audio?.addEventListener("ended", () => {
+        togglePlay(false);
+        setCurrentTime(0);
+      });
 
-        kineticBadge?.classList.toggle("beat", bass > 0.5);
-        drawScene(nowSec, bass);
-        requestAnimationFrame(frame);
-      }
+      scrubber.addEventListener("input", () => {
+        setCurrentTime(parseFloat(scrubber.value) || 0);
+        updateLyrics(getCurrentTime());
+      });
+
+      editorBtn.addEventListener("click", () => {
+        editorDrawer.classList.toggle("open");
+        renderEditor();
+      });
+
+      closeEditorBtn.addEventListener("click", () => {
+        editorDrawer.classList.remove("open");
+      });
+
+      fullscreenBtn.addEventListener("click", async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
+      });
+
+      addCueBtn.addEventListener("click", () => {
+        const nowSec = Number(getCurrentTime().toFixed(1));
+        cues.push({ time: nowSec, text: "Новая строка" });
+        saveCues();
+      });
+
+      stampNowBtn.addEventListener("click", () => {
+        const nowSec = Number(getCurrentTime().toFixed(1));
+        if (!cues.length) {
+          cues.push({ time: nowSec, text: "Новая строка" });
+        } else {
+          cues[cues.length - 1].time = nowSec;
+        }
+        saveCues();
+      });
+
+      exportJsonBtn.addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(cues, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "kholod-cues.json";
+        a.click();
+      });
+
+      importJsonInput.addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result));
+            if (Array.isArray(data)) {
+              cues = data.map(c => ({
+                time: Math.max(0, Number(c.time) || 0),
+                text: String(c.text || "")
+              }));
+              saveCues();
+            }
+          } catch (_) {}
+        };
+        reader.readAsText(file);
+      });
+
+      resetCuesBtn.addEventListener("click", () => {
+        cues = [...DEFAULT_CUES];
+        saveCues();
+      });
 
       window.addEventListener("resize", resizeCanvas);
+
       resizeCanvas();
-      requestAnimationFrame(frame);
+      renderEditor();
+      timeTotal.textContent = formatTime(Number(scrubber.max));
+      requestAnimationFrame(loop);
     })();
   </script>
   <script src="app.js"></script>
