@@ -89,15 +89,39 @@ function openMediaDb() {
   });
 }
 
+function getAudioPlayerEl() {
+  if (typeof audioEl !== 'undefined' && audioEl) return audioEl;
+  return document.getElementById('bg-audio');
+}
+
+function applyAudioBlobToPlayer(blob, mimeType = 'audio/mpeg') {
+  const player = getAudioPlayerEl();
+  if (!player || !blob) return false;
+  const typedBlob = blob.type ? blob : new Blob([blob], { type: mimeType || 'audio/mpeg' });
+  uploadedAudioFile = typedBlob;
+  decodedAudioBuffer = null;
+  if (player._lastObjectUrl) {
+    try { URL.revokeObjectURL(player._lastObjectUrl); } catch {}
+  }
+  const objUrl = URL.createObjectURL(typedBlob);
+  player._lastObjectUrl = objUrl;
+  player.src = objUrl;
+  try { player.load(); } catch {}
+  hasRealAudio = true;
+  return true;
+}
+
 async function saveUploadedAudioBlob(file) {
   if (!file) return;
   try {
+    const buf = await file.arrayBuffer();
+    const mime = file.type || 'audio/mpeg';
     const db = await openMediaDb();
     const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite');
     tx.objectStore(MEDIA_STORE_NAME).put({
-      blob: file,
+      buffer: buf,
       name: file.name || 'custom-track.mp3',
-      type: file.type || 'audio/mpeg',
+      type: mime,
       savedAt: Date.now()
     }, AUDIO_RECORD_KEY);
     await new Promise((res, rej) => {
@@ -107,6 +131,20 @@ async function saveUploadedAudioBlob(file) {
     db.close();
   } catch (err) {
     console.warn('Save audio to IndexedDB failed:', err);
+  }
+
+  if (file.size <= 3500000) {
+    try {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          localStorage.setItem('love_saved_audio_b64', String(reader.result || ''));
+        } catch {}
+      };
+      reader.readAsDataURL(file);
+    } catch {}
+  } else {
+    try { localStorage.removeItem('love_saved_audio_b64'); } catch {}
   }
 }
 
@@ -120,17 +158,26 @@ async function restoreSavedAudioBlob() {
       r.onerror = () => rej(r.error);
     });
     db.close();
+    if (rec && rec.buffer) {
+      const blob = new Blob([rec.buffer], { type: rec.type || 'audio/mpeg' });
+      return applyAudioBlobToPlayer(blob, rec.type || 'audio/mpeg');
+    }
     if (rec && rec.blob) {
-      uploadedAudioFile = rec.blob;
-      decodedAudioBuffer = null;
-      const objUrl = URL.createObjectURL(rec.blob);
-      audioEl.src = objUrl;
-      hasRealAudio = true;
-      return true;
+      return applyAudioBlobToPlayer(rec.blob, rec.type || 'audio/mpeg');
     }
   } catch (err) {
     console.warn('Restore audio from IndexedDB failed:', err);
   }
+
+  try {
+    const b64 = localStorage.getItem('love_saved_audio_b64');
+    if (b64 && b64.startsWith('data:')) {
+      const res = await fetch(b64);
+      const blob = await res.blob();
+      return applyAudioBlobToPlayer(blob, blob.type || 'audio/mpeg');
+    }
+  } catch {}
+
   return false;
 }
 
