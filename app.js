@@ -30,6 +30,37 @@ const DEFAULT_CONFIG = {
   ]
 };
 
+
+function formatBracketTime(sec) {
+  const safe = Math.max(0, Number(sec) || 0);
+  const mins = Math.floor(safe / 60);
+  const remSec = safe - mins * 60;
+  const secStr = remSec < 10 ? `0${remSec.toFixed(1)}` : remSec.toFixed(1);
+  return `[${mins}:${secStr}]`;
+}
+
+function parseBracketTime(token) {
+  if (token === undefined || token === null) return null;
+  const clean = String(token).trim().replace(/^\[|\]$/g, '');
+  if (!clean) return null;
+  if (clean.includes(':')) {
+    const parts = clean.split(':');
+    if (parts.length !== 2) return null;
+    const mins = parseFloat(parts[0]);
+    const secs = parseFloat(parts[1]);
+    if (Number.isNaN(mins) || Number.isNaN(secs)) return null;
+    return Number((mins * 60 + secs).toFixed(3));
+  }
+  const num = parseFloat(clean);
+  return Number.isNaN(num) ? null : Number(num.toFixed(3));
+}
+
+function stripBracketTimestamp(line) {
+  return String(line || '')
+    .replace(/^\s*\[\s*\d+(?::\d+(?:\.\d+)?|\.\d+)?\s*\]\s*/, '')
+    .trim();
+}
+
 let appConfig = { ...DEFAULT_CONFIG };
 let customHeroImg = null;
 let isPlaying = false;
@@ -1022,7 +1053,7 @@ function populateEditorFields() {
 
   const lyricsArr = appConfig.lyrics || [];
   document.getElementById('adm-song-plain').value = lyricsArr.map((l) => l.text).join('\n');
-  document.getElementById('adm-lyrics').value = lyricsArr.map((l) => `[${l.time}] ${l.text}`).join('\n');
+  document.getElementById('adm-lyrics').value = lyricsArr.map((l) => `${formatBracketTime(l.time)} ${l.text}`).join('\n');
 }
 
 document.getElementById('admin-unlock').addEventListener('click', () => {
@@ -1126,7 +1157,7 @@ function getRawSongLines() {
   const sourceText = (plainBox && plainBox.value.trim()) ? plainBox.value : (lyricsBox ? lyricsBox.value : '');
   return sourceText
     .split('\n')
-    .map((l) => l.replace(/^\[\d+(?:\.\d+)?\]\s*/, '').trim())
+    .map((l) => stripBracketTimestamp(l))
     .filter(Boolean);
 }
 
@@ -1152,14 +1183,14 @@ async function autoTimeLines(fileOrNull) {
   }
 
   if (!rawLines.length) {
-    lyricsBox.value = starts.map((t, idx) => `[${t.toFixed(2)}] Строка ${idx + 1}`).join('\n');
+    lyricsBox.value = starts.map((t, idx) => `${formatBracketTime(t)} Строка ${idx + 1}`).join('\n');
     setSyncStatus(`⚡ Найдено ${starts.length} точек вступления. Впиши текст в поле выше!`);
     return;
   }
 
   const aligned = rawLines.map((line, i) => {
     const t = starts[i] !== undefined ? starts[i] : Number((starts[starts.length - 1] + (i - starts.length + 1) * 3.0).toFixed(2));
-    return `[${t.toFixed(2)}] ${line}`;
+    return `${formatBracketTime(t)} ${line}`;
   });
 
   lyricsBox.value = aligned.join('\n');
@@ -1195,10 +1226,10 @@ async function transcribeAudioFile(file) {
     const segments = json.segments || [];
     if (!segments.length && json.text) {
       const clean = json.text.trim();
-      lyricsBox.value = `[0.00] ${clean}`;
+      lyricsBox.value = `${formatBracketTime(0)} ${clean}`;
       if (plainBox) plainBox.value = clean;
     } else {
-      const timed = segments.map((s) => `[${Number(s.start).toFixed(2)}] ${s.text.trim()}`);
+      const timed = segments.map((s) => `${formatBracketTime(s.start)} ${s.text.trim()}`);
       lyricsBox.value = timed.join('\n');
       if (plainBox) plainBox.value = segments.map((s) => s.text.trim()).join('\n');
     }
@@ -1294,9 +1325,14 @@ function saveEditorConfig() {
   const parsed = [];
 
   rawLines.forEach((line, i) => {
-    const m = line.match(/^\[(\d+(?:\.\d+)?)\]\s*(.+)$/);
+    const m = line.match(/^\s*\[\s*(\d+(?::\d+(?:\.\d+)?|\.\d+)?)\s*\]\s*(.+)$/);
     if (m) {
-      parsed.push({ time: Number(m[1]), text: m[2].trim(), mode: KINETIC_MODES[i % KINETIC_MODES.length] });
+      const parsedSec = parseBracketTime(m[1]);
+      parsed.push({
+        time: parsedSec !== null ? parsedSec : 0,
+        text: m[2].trim(),
+        mode: KINETIC_MODES[i % KINETIC_MODES.length]
+      });
     } else if (line.trim()) {
       const estTime = Number((i * ((60 / bpmVal) * 8)).toFixed(2));
       parsed.push({ time: estTime, text: line.trim(), mode: KINETIC_MODES[i % KINETIC_MODES.length] });
@@ -1317,7 +1353,7 @@ function saveEditorConfig() {
   if (parsed.length) {
     appConfig.lyrics = parsed;
     lastLyricIdx = -1;
-    document.getElementById('adm-lyrics').value = parsed.map((l) => `[${l.time}] ${l.text}`).join('\n');
+    document.getElementById('adm-lyrics').value = parsed.map((l) => `${formatBracketTime(l.time)} ${l.text}`).join('\n');
     document.getElementById('adm-song-plain').value = parsed.map((l) => l.text).join('\n');
   }
 
@@ -1590,7 +1626,7 @@ function updateKaraoke() {
   const lines = Array.isArray(appConfig.lyrics) && appConfig.lyrics.length ? appConfig.lyrics : DEFAULT_CONFIG.lyrics;
   let activeIdx = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (currentPlayTime >= (Number(lines[i].time) || 0)) {
+    if (currentPlayTime >= (parseBracketTime(lines[i].time) ?? (Number(lines[i].time) || 0))) {
       activeIdx = i;
     } else {
       break;
