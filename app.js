@@ -6,7 +6,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // === СОСТОЯНИЕ И ДИСТАНЦИОННЫЙ КОНФИГ ===
 const DEFAULT_CONFIG = {
   version: 3,
-  title: 'ХОЛОД // ICE + ROSE',
+  title: 'для тебя',
   subtitle: 'Нажми Play, чтобы запустить холод',
   badgeText: 'BASS · 159 BPM',
   bpm: 159,
@@ -198,7 +198,7 @@ function applyRemoteFeatures(cfg) {
   const titleEl = document.getElementById('hero-title');
   const subEl = document.getElementById('hero-subtitle');
   const effBtn = document.getElementById('btn-effect');
-  if (titleEl) titleEl.textContent = cfg.title || 'ХОЛОД // ICE + ROSE';
+  if (titleEl) titleEl.textContent = cfg.title || 'для тебя';
   if (subEl) subEl.textContent = cfg.subtitle || 'Нажми Play, чтобы запустить холод';
   if (effBtn && effectIcons[cfg.effect]) effBtn.textContent = effectIcons[cfg.effect];
   updateBpmBadge(cfg);
@@ -294,6 +294,9 @@ async function initConfig() {
   if (saved) {
     try {
       const parsedSaved = JSON.parse(saved);
+      if (parsedSaved && parsedSaved.title === 'ХОЛОД // ICE + ROSE') {
+        parsedSaved.title = 'для тебя';
+      }
       appConfig = { ...appConfig, ...parsedSaved };
       if (parsedSaved && parsedSaved.__localEdited) {
         hasLocalUserEdits = true;
@@ -835,7 +838,7 @@ function renderHero(t) {
   }
 
   updateKaraoke();
-  requestAnimationFrame(renderHero);
+  
 }
 
 // === ВКЛАДКА 2: 2048 ===
@@ -1624,7 +1627,9 @@ async function togglePlay() {
   if (!isPlaying) {
     isPlaying = true;
     lastTickMs = performance.now();
+    lastLyricIdx = -1;
     setPlayButtonVisual(true);
+    updateKaraoke();
 
     if (hasRealAudio && audioEl.src) {
       try {
@@ -1718,13 +1723,13 @@ if (progressTrackEl) {
 function updateKaraoke() {
   const nowMs = performance.now();
   if (isPlaying) {
-    if (hasRealAudio && audioEl.src && !audioEl.paused) {
-      currentPlayTime = audioEl.currentTime || 0;
+    if (audioEl && audioEl.src && !audioEl.paused && audioEl.currentTime > 0) {
+      currentPlayTime = audioEl.currentTime;
     } else {
       currentPlayTime += Math.max(0, (nowMs - (lastTickMs || nowMs)) / 1000);
       if (currentPlayTime > 60) currentPlayTime = 0;
     }
-  } else if (hasRealAudio && audioEl.src && audioEl.currentTime > 0) {
+  } else if (audioEl && audioEl.src && audioEl.currentTime > 0) {
     currentPlayTime = audioEl.currentTime;
   }
   lastTickMs = nowMs;
