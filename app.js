@@ -912,10 +912,8 @@ function populateEditorFields() {
   document.getElementById('adm-push-text').value = appConfig.customBanner || '';
 
   const lyricsArr = appConfig.lyrics || [];
-  document.getElementById('adm-song-plain').value = lyricsArr.map((l) => l.text).join('
-');
-  document.getElementById('adm-lyrics').value = lyricsArr.map((l) => `[${l.time}] ${l.text}`).join('
-');
+  document.getElementById('adm-song-plain').value = lyricsArr.map((l) => l.text).join('\n');
+  document.getElementById('adm-lyrics').value = lyricsArr.map((l) => `[${l.time}] ${l.text}`).join('\n');
 }
 
 document.getElementById('admin-unlock').addEventListener('click', () => {
@@ -1018,8 +1016,7 @@ function getRawSongLines() {
   const lyricsBox = document.getElementById('adm-lyrics');
   const sourceText = (plainBox && plainBox.value.trim()) ? plainBox.value : (lyricsBox ? lyricsBox.value : '');
   return sourceText
-    .split('
-')
+    .split('\n')
     .map((l) => l.replace(/^\[\d+(?:\.\d+)?\]\s*/, '').trim())
     .filter(Boolean);
 }
@@ -1030,8 +1027,7 @@ async function autoTimeLines(fileOrNull) {
   const rawLines = getRawSongLines();
 
   if (plainBox && !plainBox.value.trim() && rawLines.length) {
-    plainBox.value = rawLines.join('
-');
+    plainBox.value = rawLines.join('\n');
   }
 
   let starts = [];
@@ -1047,8 +1043,7 @@ async function autoTimeLines(fileOrNull) {
   }
 
   if (!rawLines.length) {
-    lyricsBox.value = starts.map((t, idx) => `[${t.toFixed(2)}] Строка ${idx + 1}`).join('
-');
+    lyricsBox.value = starts.map((t, idx) => `[${t.toFixed(2)}] Строка ${idx + 1}`).join('\n');
     setSyncStatus(`⚡ Найдено ${starts.length} точек вступления. Впиши текст в поле выше!`);
     return;
   }
@@ -1058,8 +1053,7 @@ async function autoTimeLines(fileOrNull) {
     return `[${t.toFixed(2)}] ${line}`;
   });
 
-  lyricsBox.value = aligned.join('
-');
+  lyricsBox.value = aligned.join('\n');
   setSyncStatus(`⚡ Авто-тайминги проставлены для ${aligned.length} строк! Нажми «Сохранить и применить».`);
 }
 
@@ -1096,10 +1090,8 @@ async function transcribeAudioFile(file) {
       if (plainBox) plainBox.value = clean;
     } else {
       const timed = segments.map((s) => `[${Number(s.start).toFixed(2)}] ${s.text.trim()}`);
-      lyricsBox.value = timed.join('
-');
-      if (plainBox) plainBox.value = segments.map((s) => s.text.trim()).join('
-');
+      lyricsBox.value = timed.join('\n');
+      if (plainBox) plainBox.value = segments.map((s) => s.text.trim()).join('\n');
     }
     setSyncStatus(`✅ Готово! Распознано строк: ${segments.length || 1}. Нажми «Сохранить и применить».`);
     return;
@@ -1189,8 +1181,7 @@ function saveEditorConfig() {
 
   const lyricsBoxVal = document.getElementById('adm-lyrics').value;
   const plainBoxVal = document.getElementById('adm-song-plain').value;
-  const rawLines = lyricsBoxVal.split('
-').filter((l) => l.trim().length > 0);
+  const rawLines = lyricsBoxVal.split('\n').filter((l) => l.trim().length > 0);
   const parsed = [];
 
   rawLines.forEach((line, i) => {
@@ -1204,8 +1195,7 @@ function saveEditorConfig() {
   });
 
   if (!parsed.length && plainBoxVal.trim()) {
-    const pLines = plainBoxVal.split('
-').map((s) => s.trim()).filter(Boolean);
+    const pLines = plainBoxVal.split('\n').map((s) => s.trim()).filter(Boolean);
     pLines.forEach((txt, i) => {
       parsed.push({
         time: Number((i * ((60 / bpmVal) * 8)).toFixed(2)),
@@ -1218,10 +1208,8 @@ function saveEditorConfig() {
   if (parsed.length) {
     appConfig.lyrics = parsed;
     lastLyricIdx = -1;
-    document.getElementById('adm-lyrics').value = parsed.map((l) => `[${l.time}] ${l.text}`).join('
-');
-    document.getElementById('adm-song-plain').value = parsed.map((l) => l.text).join('
-');
+    document.getElementById('adm-lyrics').value = parsed.map((l) => `[${l.time}] ${l.text}`).join('\n');
+    document.getElementById('adm-song-plain').value = parsed.map((l) => l.text).join('\n');
   }
 
   appConfig.version = Number(appConfig.version || 2) + 1;
