@@ -13,7 +13,7 @@ const DEFAULT_CONFIG = {
   effect: 'snow',
   audioUrl: '',
   bgUrl: '',
-  remoteConfigUrl: 'https://yaroslaw1239-debug.github.io/love-app/config.json',
+  remoteConfigUrl: '',
   oneSignalAppId: '0ae289dd-ae48-479f-8bd5-8b7c26016ef9',
   oneSignalRestKey: '',
   whisperApiKey: '',
@@ -310,9 +310,14 @@ async function initConfig() {
   }
 
   const restoredAudio = await restoreSavedAudioBlob();
-  if (!restoredAudio && appConfig.audioUrl) {
-    audioEl.src = appConfig.audioUrl;
-    hasRealAudio = true;
+  if (!restoredAudio) {
+    if (appConfig.audioUrl) {
+      audioEl.src = appConfig.audioUrl;
+      hasRealAudio = true;
+    } else if (location.protocol.startsWith('http')) {
+      audioEl.src = encodeURI('./shadowraze-kholod (mp3cut.net).mp3');
+      hasRealAudio = true;
+    }
   }
 
   currentPlayTime = 0;
@@ -1628,6 +1633,23 @@ function setPlayButtonVisual(playing) {
   btnPlay.classList.toggle('playing', playing);
 }
 
+let lyricTickerTimer = null;
+
+function startLyricTicker() {
+  stopLyricTicker();
+  lastTickMs = performance.now();
+  lyricTickerTimer = setInterval(() => {
+    if (isPlaying) updateKaraoke();
+  }, 120);
+}
+
+function stopLyricTicker() {
+  if (lyricTickerTimer) {
+    clearInterval(lyricTickerTimer);
+    lyricTickerTimer = null;
+  }
+}
+
 async function togglePlay() {
   initAnalyser();
   if (audioCtx && audioCtx.state === 'suspended') {
@@ -1639,6 +1661,7 @@ async function togglePlay() {
     lastTickMs = performance.now();
     lastLyricIdx = -1;
     setPlayButtonVisual(true);
+    startLyricTicker();
     updateKaraoke();
 
     if (hasRealAudio && audioEl.src) {
@@ -1646,7 +1669,6 @@ async function togglePlay() {
         await audioEl.play();
       } catch (err) {
         console.warn('Audio play fallback to synth:', err);
-        hasRealAudio = false;
         startSynthLoop();
       }
     } else {
@@ -1656,6 +1678,7 @@ async function togglePlay() {
     isPlaying = false;
     setPlayButtonVisual(false);
     stopSynthLoop();
+    stopLyricTicker();
     if (!audioEl.paused) {
       audioEl.pause();
     }
@@ -1732,11 +1755,12 @@ if (progressTrackEl) {
 
 function updateKaraoke() {
   const nowMs = performance.now();
+  const dtSec = Math.min(1.0, Math.max(0, (nowMs - (lastTickMs || nowMs)) / 1000));
   if (isPlaying) {
-    if (audioEl && audioEl.src && !audioEl.paused && audioEl.currentTime > 0) {
+    if (audioEl && audioEl.src && !audioEl.paused && !audioEl.ended && audioEl.currentTime > 0) {
       currentPlayTime = audioEl.currentTime;
     } else {
-      currentPlayTime += Math.max(0, (nowMs - (lastTickMs || nowMs)) / 1000);
+      currentPlayTime += dtSec;
       if (currentPlayTime > 60) currentPlayTime = 0;
     }
   } else if (audioEl && audioEl.src && audioEl.currentTime > 0) {
