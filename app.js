@@ -1380,6 +1380,8 @@ document.getElementById('adm-audio').addEventListener('change', async (e) => {
 
   try {
     await transcribeAudioFile(file);
+    saveEditorConfig();
+    setSyncStatus('✅ Трек и тайминги применены! Закрой редактор и нажми Play.');
   } catch (err) {
     setSyncStatus('Ошибка распознавания: ' + err.message, true);
   }
@@ -1842,10 +1844,20 @@ function updateKaraoke() {
   if (nextEl) nextEl.textContent = activeIdx + 1 < lines.length ? lines[activeIdx + 1].text : '';
 }
 
+audioEl.addEventListener('timeupdate', () => {
+  if (isPlaying && audioEl && !audioEl.paused && audioEl.currentTime > 0) {
+    currentPlayTime = audioEl.currentTime;
+    lastAudioTimeSeen = audioEl.currentTime;
+    audioStallMs = 0;
+    updateKaraoke();
+  }
+});
+
 audioEl.addEventListener('ended', () => {
   isPlaying = false;
   setPlayButtonVisual(false);
   stopSynthLoop();
+  stopLyricTicker();
 });
 
 
