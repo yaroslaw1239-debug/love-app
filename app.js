@@ -21,12 +21,19 @@ const DEFAULT_CONFIG = {
   customHtml: '',
   customJs: '',
   lyrics: [
-    { time: 0, text: '❄️ ХОЛОД // ICE + ROSE 🌹', mode: 'spark' },
-    { time: 4, text: 'И если ты растаешь, я зажгу снова пожар', mode: 'impact' },
-    { time: 9, text: 'Этот мир для нас двоих нарисован в пикселях', mode: 'wave' },
-    { time: 14, text: 'Под светом луны на скамейке останемся навсегда', mode: 'zoom' },
-    { time: 19, text: 'Каждый удар баса бьётся в такт нашей ночи ❄️', mode: 'spark' },
-    { time: 25, text: 'Загляни в ферму или собери 2048 под ритм 159 BPM ✨', mode: 'wave' }
+    { time: 1.0, text: 'И если ты растаешь, я зажгу снова пожар', mode: 'spark' },
+    { time: 3.6, text: 'Случайно потеряешь — обойду весь земной шар', mode: 'impact' },
+    { time: 6.2, text: 'Внезапно если будет больно, я приму любой удар', mode: 'wave' },
+    { time: 8.8, text: 'Всегда держа тебя за руку, выживу в любой кошмар', mode: 'zoom' },
+    { time: 11.4, text: 'С тобой снова живой и в груди горят огни', mode: 'spark' },
+    { time: 14.0, text: 'И звёзды нам напомнят, почему мы не одни', mode: 'impact' },
+    { time: 16.7, text: 'Мы как бушующее море, в нём с тобой мы корабли', mode: 'wave' },
+    { time: 19.3, text: 'И даже в самой худшей ссоре, умоляю, не уйди', mode: 'zoom' },
+    { time: 21.9, text: 'Не уходи, прошу, останься, подари немного времени', mode: 'spark' },
+    { time: 24.5, text: 'Весь год идёт так холодно, но я согрею, верь в меня', mode: 'impact' },
+    { time: 27.1, text: 'Прости за всё, что сказано, и правда, без сомнения', mode: 'wave' },
+    { time: 29.7, text: 'Свети всё так же ярко, моё Солнце', mode: 'zoom' },
+    { time: 30.7, text: 'Я люблю тебя<3', mode: 'spark' }
   ]
 };
 
@@ -59,6 +66,72 @@ function stripBracketTimestamp(line) {
   return String(line || '')
     .replace(/^\s*\[\s*\d+(?::\d+(?:\.\d+)?|\.\d+)?\s*\]\s*/, '')
     .trim();
+}
+
+let hasLocalUserEdits = false;
+
+const MEDIA_DB_NAME = 'love_app_media_db';
+const MEDIA_STORE_NAME = 'media';
+const AUDIO_RECORD_KEY = 'uploaded_audio';
+
+function openMediaDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
+    const req = indexedDB.open(MEDIA_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) {
+        db.createObjectStore(MEDIA_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+  });
+}
+
+async function saveUploadedAudioBlob(file) {
+  if (!file) return;
+  try {
+    const db = await openMediaDb();
+    const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite');
+    tx.objectStore(MEDIA_STORE_NAME).put({
+      blob: file,
+      name: file.name || 'custom-track.mp3',
+      type: file.type || 'audio/mpeg',
+      savedAt: Date.now()
+    }, AUDIO_RECORD_KEY);
+    await new Promise((res, rej) => {
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+    db.close();
+  } catch (err) {
+    console.warn('Save audio to IndexedDB failed:', err);
+  }
+}
+
+async function restoreSavedAudioBlob() {
+  try {
+    const db = await openMediaDb();
+    const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
+    const rec = await new Promise((res, rej) => {
+      const r = tx.objectStore(MEDIA_STORE_NAME).get(AUDIO_RECORD_KEY);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    db.close();
+    if (rec && rec.blob) {
+      uploadedAudioFile = rec.blob;
+      decodedAudioBuffer = null;
+      const objUrl = URL.createObjectURL(rec.blob);
+      audioEl.src = objUrl;
+      hasRealAudio = true;
+      return true;
+    }
+  } catch (err) {
+    console.warn('Restore audio from IndexedDB failed:', err);
+  }
+  return false;
 }
 
 let appConfig = { ...DEFAULT_CONFIG };
@@ -167,14 +240,16 @@ async function fetchRemoteConfig(forceApply = false) {
   let updated = false;
   if (!location.protocol.startsWith('http')) return false;
 
-  try {
-    const res = await fetch('./config.json?t=' + Date.now(), { cache: 'no-store' });
-    if (res.ok) {
-      const fileCfg = await res.json();
-      appConfig = { ...appConfig, ...fileCfg };
-      updated = true;
-    }
-  } catch {}
+  if (!hasLocalUserEdits || forceApply) {
+    try {
+      const res = await fetch('./config.json?t=' + Date.now(), { cache: 'no-store' });
+      if (res.ok) {
+        const fileCfg = await res.json();
+        appConfig = { ...appConfig, ...fileCfg };
+        updated = true;
+      }
+    } catch {}
+  }
 
   const remoteUrl = (appConfig.remoteConfigUrl || DEFAULT_CONFIG.remoteConfigUrl || '').trim();
   if (remoteUrl) {
@@ -188,12 +263,18 @@ async function fetchRemoteConfig(forceApply = false) {
         const nextVer = Number(remote.version || 0);
         const prevSerialized = JSON.stringify(appConfig.lyrics || []);
         const nextSerialized = JSON.stringify(remote.lyrics || appConfig.lyrics || []);
-        appConfig = { ...appConfig, ...remote };
-        localStorage.setItem('love_app_config', JSON.stringify(appConfig));
-        if (forceApply || nextVer > prevVer || prevSerialized !== nextSerialized) {
-          lastLyricIdx = -1;
+        if (!hasLocalUserEdits || forceApply || nextVer > prevVer) {
+          appConfig = { ...appConfig, ...remote };
+          if (forceApply || nextVer > prevVer) {
+            hasLocalUserEdits = false;
+            appConfig.__localEdited = false;
+          }
+          localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+          if (forceApply || nextVer > prevVer || prevSerialized !== nextSerialized) {
+            lastLyricIdx = -1;
+          }
+          updated = true;
         }
-        updated = true;
       }
     } catch {}
   }
@@ -211,7 +292,13 @@ async function fetchRemoteConfig(forceApply = false) {
 async function initConfig() {
   const saved = localStorage.getItem('love_app_config');
   if (saved) {
-    try { appConfig = { ...appConfig, ...JSON.parse(saved) }; } catch {}
+    try {
+      const parsedSaved = JSON.parse(saved);
+      appConfig = { ...appConfig, ...parsedSaved };
+      if (parsedSaved && parsedSaved.__localEdited) {
+        hasLocalUserEdits = true;
+      }
+    } catch {}
   }
 
   const savedBg = localStorage.getItem('love_custom_bg');
@@ -219,8 +306,16 @@ async function initConfig() {
     loadCustomImage(savedBg);
   }
 
+  const restoredAudio = await restoreSavedAudioBlob();
+  if (!restoredAudio && appConfig.audioUrl) {
+    audioEl.src = appConfig.audioUrl;
+    hasRealAudio = true;
+  }
+
   applyRemoteFeatures(appConfig);
-  await fetchRemoteConfig(false);
+  if (!hasLocalUserEdits) {
+    await fetchRemoteConfig(false);
+  }
 
   // Периодическая дистанционная проверка обновлений (каждые 60 сек и при возврате в приложение)
   if (location.protocol.startsWith('http')) {
@@ -1260,6 +1355,10 @@ document.getElementById('adm-audio').addEventListener('change', async (e) => {
   decodedAudioBuffer = null;
   audioEl.src = URL.createObjectURL(file);
   hasRealAudio = true;
+  hasLocalUserEdits = true;
+  appConfig.__localEdited = true;
+  localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+  await saveUploadedAudioBlob(file);
 
   try {
     await transcribeAudioFile(file);
@@ -1370,6 +1469,8 @@ function saveEditorConfig() {
     document.getElementById('adm-song-plain').value = parsed.map((l) => l.text).join('\n');
   }
 
+  hasLocalUserEdits = true;
+  appConfig.__localEdited = true;
   appConfig.version = Number(appConfig.version || 2) + 1;
   localStorage.setItem('love_app_config', JSON.stringify(appConfig));
   applyRemoteFeatures(appConfig);
@@ -1673,3 +1774,28 @@ audioEl.addEventListener('ended', () => {
 initConfig();
 reset2048();
 requestAnimationFrame(renderHero);
+
+
+['adm-lyrics', 'adm-song-plain', 'adm-title', 'adm-subtitle', 'adm-badge-text', 'adm-bpm', 'adm-effect'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('change', () => {
+    try { saveEditorConfig(); } catch {}
+  });
+});
+
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const panel = document.getElementById('admin-panel');
+    if (panel && !panel.classList.contains('hidden')) {
+      try { saveEditorConfig(); } catch {}
+    }
+  });
+});
+
+window.addEventListener('beforeunload', () => {
+  const panel = document.getElementById('admin-panel');
+  if (panel && !panel.classList.contains('hidden')) {
+    try { saveEditorConfig(); } catch {}
+  }
+});
