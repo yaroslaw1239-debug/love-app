@@ -668,9 +668,22 @@ function renderHero(t) {
     drawPixelCoupleScene(hCtx, timeSec, bass);
   }
 
-  if (isPlaying && bass > 0.65 && t - lastAutoFw > 700) {
+  if (isPlaying && bass > 0.45) {
+    const flashAlpha = Math.min(0.18, (bass - 0.45) * 0.34);
+    const beatFlashGrad = hCtx.createRadialGradient(
+      canvasW * 0.5, canvasH * 0.42, canvasW * 0.05,
+      canvasW * 0.5, canvasH * 0.42, Math.max(canvasW, canvasH) * 0.72
+    );
+    beatFlashGrad.addColorStop(0, `rgba(244, 114, 182, ${(flashAlpha * 0.7).toFixed(3)})`);
+    beatFlashGrad.addColorStop(0.55, `rgba(125, 211, 252, ${(flashAlpha * 0.45).toFixed(3)})`);
+    beatFlashGrad.addColorStop(1, 'rgba(6, 9, 19, 0)');
+    hCtx.fillStyle = beatFlashGrad;
+    hCtx.fillRect(0, 0, canvasW, canvasH);
+  }
+
+  if (isPlaying && bass > 0.58 && t - lastAutoFw > 550) {
     lastAutoFw = t;
-    spawnPixelFirework(0.2 + Math.random() * 0.6, 0.15 + Math.random() * 0.3);
+    spawnPixelFirework(0.15 + Math.random() * 0.7, 0.14 + Math.random() * 0.32);
   }
 
   particles.forEach((p) => {
