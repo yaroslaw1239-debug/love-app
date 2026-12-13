@@ -1,7 +1,8 @@
 {
-  "version": 2,
+  "version": 3,
   "title": "ХОЛОД // ICE + ROSE",
   "subtitle": "Нажми Play, чтобы запустить холод",
+  "badgeText": "BASS · 159 BPM",
   "bpm": 159,
   "effect": "snow",
   "audioUrl": "",
@@ -9,6 +10,7 @@
   "remoteConfigUrl": "https://yaroslaw1239-debug.github.io/love-app/config.json",
   "oneSignalAppId": "0ae289dd-ae48-479f-8bd5-8b7c26016ef9",
   "oneSignalRestKey": "",
+  "whisperApiKey": "",
   "customBanner": "",
   "customHtml": "",
   "customJs": "",

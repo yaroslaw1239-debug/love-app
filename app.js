@@ -1,1571 +1,1305 @@
-/* =========================================================
-   ХОЛОД // ICE × ROSE + LOVE-APP CORE
-   Навигация (♥ / 2048 / 🌱), 2048, Пиксельная сцена с лавочкой и луной,
-   Кен Бёрнс / 5 сцен, Кинетический текст, WebAudio FFT / Бас-тряска / RGB-глитч,
-   Сердечки / Салюты / Снег, Админ-панель (PIN 1234), config.json и OneSignal
-   ========================================================= */
+// === РЕГИСТРАЦИЯ SERVICE WORKER ДЛЯ РАБОТЫ БЕЗ ИНТЕРНЕТА ===
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 
+// === СОСТОЯНИЕ И ДИСТАНЦИОННЫЙ КОНФИГ ===
 const DEFAULT_CONFIG = {
-  title: "ХОЛОД // ICE × ROSE",
-  pin: "1234",
-  remoteConfigUrl: "https://yaroslaw1239-debug.github.io/love-app/config.json",
-  oneSignalAppId: "0ae289dd-ae48-479f-8bd5-8b7c26016ef9",
-  oneSignalRestKey: "",
-  photoDataUrl: null,
-  photos: [],
-  photoIndex: 0,
-  lineAnimStyle: "auto",
-  transitionStyle: "auto",
-  enableSnow: true,
-  enableFilter: true,
-  enableHearts: true,
-  enableFireworks: true,
-  enableCouple: true,
-  shakeStrength: 0.85,
-  beatSensitivity: 0.6,
+  version: 3,
+  title: 'ХОЛОД // ICE + ROSE',
+  subtitle: 'Нажми Play, чтобы запустить холод',
+  badgeText: 'BASS · 159 BPM',
+  bpm: 159,
+  effect: 'snow',
+  audioUrl: '',
+  bgUrl: '',
+  remoteConfigUrl: 'https://yaroslaw1239-debug.github.io/love-app/config.json',
+  oneSignalAppId: '0ae289dd-ae48-479f-8bd5-8b7c26016ef9',
+  oneSignalRestKey: '',
+  whisperApiKey: '',
+  customBanner: '',
+  customHtml: '',
+  customJs: '',
   lyrics: [
-    { t: 0.0, text: "♪ Холод — shadowraze (159 BPM) ♪" },
-    { t: 1.5, text: "Холод в груди, но внутри всё горит" },
-    { t: 4.1, text: "Иней на стёклах, как тихий мотив" },
-    { t: 6.8, text: "Снова один среди серых ночей" },
-    { t: 9.5, text: "Прячу тепло от холодных теней" },
-    { t: 12.2, text: "Сердце стучит в унисон с тишиной" },
-    { t: 14.9, text: "Падает снег за холодной стеной" },
-    { t: 17.6, text: "Свет фонарей растворяется в мгле" },
-    { t: 20.3, text: "Самый родной силуэт на земле" },
-    { t: 23.0, text: "Холод снаружи — огонь впереди" },
-    { t: 25.7, text: "Только пожалуйста, не уходи" },
-    { t: 28.4, text: "В каждом вдохе — мороз и февраль" },
-    { t: 31.1, text: "В каждом касании — нежность и сталь" },
-    { t: 33.8, text: "Если погаснет последний маяк" },
-    { t: 36.5, text: "Я сохраню этот свет на руках" }
-  ],
-  feature: null
+    { time: 0, text: '❄️ ХОЛОД // ICE + ROSE 🌹', mode: 'spark' },
+    { time: 4, text: 'И если ты растаешь, я зажгу снова пожар', mode: 'impact' },
+    { time: 9, text: 'Этот мир для нас двоих нарисован в пикселях', mode: 'wave' },
+    { time: 14, text: 'Под светом луны на скамейке останемся навсегда', mode: 'zoom' },
+    { time: 19, text: 'Каждый удар баса бьётся в такт нашей ночи ❄️', mode: 'spark' },
+    { time: 25, text: 'Загляни в ферму или собери 2048 под ритм 159 BPM ✨', mode: 'wave' }
+  ]
 };
 
-const STORAGE_KEY = "love_app_kholod_v1";
+let appConfig = { ...DEFAULT_CONFIG };
+let customHeroImg = null;
+let isPlaying = false;
+let synthTimer = null;
+let synthTime = 0;
+let uploadedAudioFile = null;
+let decodedAudioBuffer = null;
 
-function loadConfig() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_CONFIG);
-    const parsed = JSON.parse(raw);
-    const merged = { ...structuredClone(DEFAULT_CONFIG), ...parsed };
-    if (Array.isArray(parsed.lyrics) && parsed.lyrics.length) {
-      merged.lyrics = parsed.lyrics;
+function getDefaultBadgeText(cfg = appConfig) {
+  return (cfg.badgeText && String(cfg.badgeText).trim()) || `BASS · ${Number(cfg.bpm) || 159} BPM`;
+}
+
+function updateBpmBadge(cfg = appConfig) {
+  const badge = document.getElementById('kinetic-badge');
+  if (!badge) return;
+  badge.textContent = getDefaultBadgeText(cfg);
+}
+
+function showPhoneNotificationBanner(message) {
+  const cleanMsg = (message || '').trim();
+  if (!cleanMsg) return;
+  appConfig.customBanner = cleanMsg;
+  localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+
+  const slot = document.getElementById('remote-feature-slot');
+  if (slot && !appConfig.customHtml) {
+    slot.innerHTML = `
+      <div class="phone-notif-badge" style="background:rgba(13,20,42,0.82);backdrop-filter:blur(12px);border:1px solid rgba(244,114,182,0.55);border-radius:12px;padding:8px 12px;text-align:center;font-size:12px;font-weight:800;color:#E0F2FE;box-shadow:0 0 18px rgba(244,114,182,0.32);">
+        🔔 ${cleanMsg}
+      </div>`;
+  }
+}
+
+// === ПОДКЛЮЧЕНИЕ СИСТЕМНЫХ PUSH-УВЕДОМЛЕНИЙ (ONESIGNAL V16) ===
+let oneSignalInitialized = false;
+function initOneSignal(appId) {
+  if (!appId || oneSignalInitialized || !location.protocol.startsWith('http')) return;
+  oneSignalInitialized = true;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push(async function (OneSignal) {
+    try {
+      await OneSignal.init({
+        appId: appId,
+        allowLocalhostAsSecureOrigin: true,
+        notifyButton: { enable: false }
+      });
+      await OneSignal.Notifications.requestPermission();
+      if (OneSignal.Notifications?.addEventListener) {
+        OneSignal.Notifications.addEventListener('foregroundWillDisplay', (event) => {
+          const body = event?.notification?.body || event?.notification?.title;
+          if (body) showPhoneNotificationBanner(body);
+        });
+      }
+    } catch (e) {
+      console.warn('OneSignal init:', e);
     }
-    if (!Array.isArray(merged.photos)) merged.photos = [];
-    if (merged.photoDataUrl && !merged.photos.includes(merged.photoDataUrl)) {
-      merged.photos.unshift(merged.photoDataUrl);
+  });
+}
+
+// === ПРИМЕНЕНИЕ УДАЛЁННЫХ И ЛОКАЛЬНЫХ НАСТРОЕК ===
+function applyRemoteFeatures(cfg) {
+  const titleEl = document.getElementById('hero-title');
+  const subEl = document.getElementById('hero-subtitle');
+  const effBtn = document.getElementById('btn-effect');
+  if (titleEl) titleEl.textContent = cfg.title || 'ХОЛОД // ICE + ROSE';
+  if (subEl) subEl.textContent = cfg.subtitle || 'Нажми Play, чтобы запустить холод';
+  if (effBtn && effectIcons[cfg.effect]) effBtn.textContent = effectIcons[cfg.effect];
+  updateBpmBadge(cfg);
+
+  if (cfg.audioUrl && audioEl.src !== cfg.audioUrl) {
+    audioEl.src = cfg.audioUrl;
+    hasRealAudio = true;
+  }
+
+  if (cfg.bgUrl) {
+    loadCustomImage(cfg.bgUrl);
+  }
+
+  const slot = document.getElementById('remote-feature-slot');
+  if (slot) {
+    if (cfg.customHtml) {
+      slot.innerHTML = cfg.customHtml;
+    } else if (cfg.customBanner) {
+      slot.innerHTML = `
+        <div class="phone-notif-badge" style="background:rgba(13,20,42,0.82);backdrop-filter:blur(12px);border:1px solid rgba(244,114,182,0.55);border-radius:12px;padding:8px 12px;text-align:center;font-size:12px;font-weight:800;color:#E0F2FE;box-shadow:0 0 18px rgba(244,114,182,0.32);">
+          🔔 ${cfg.customBanner}
+        </div>`;
+    } else {
+      slot.innerHTML = '';
     }
-    return merged;
-  } catch {
-    return structuredClone(DEFAULT_CONFIG);
+  }
+
+  if (cfg.customJs && cfg.customJs !== window.__lastAppliedCustomJs) {
+    window.__lastAppliedCustomJs = cfg.customJs;
+    try {
+      new Function('appConfig', 'audioEl', cfg.customJs)(cfg, audioEl);
+    } catch (err) {
+      console.warn('Remote feature JS error:', err);
+    }
   }
 }
 
-let CFG = loadConfig();
+async function fetchRemoteConfig(forceApply = false) {
+  let updated = false;
+  if (!location.protocol.startsWith('http')) return false;
 
-function saveConfig() {
   try {
-    CFG.photoDataUrl = CFG.photos[CFG.photoIndex] || CFG.photos[0] || null;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(CFG));
-  } catch (e) {
-    console.warn("LocalStorage full:", e);
+    const res = await fetch('./config.json?t=' + Date.now(), { cache: 'no-store' });
+    if (res.ok) {
+      const fileCfg = await res.json();
+      appConfig = { ...appConfig, ...fileCfg };
+      updated = true;
+    }
+  } catch {}
+
+  const remoteUrl = (appConfig.remoteConfigUrl || DEFAULT_CONFIG.remoteConfigUrl || '').trim();
+  if (remoteUrl) {
+    try {
+      const r = await fetch(remoteUrl + (remoteUrl.includes('?') ? '&' : '?') + 't=' + Date.now(), {
+        cache: 'no-store'
+      });
+      if (r.ok) {
+        const remote = await r.json();
+        const prevVer = Number(appConfig.version || 0);
+        const nextVer = Number(remote.version || 0);
+        const prevSerialized = JSON.stringify(appConfig.lyrics || []);
+        const nextSerialized = JSON.stringify(remote.lyrics || appConfig.lyrics || []);
+        appConfig = { ...appConfig, ...remote };
+        localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+        if (forceApply || nextVer > prevVer || prevSerialized !== nextSerialized) {
+          lastLyricIdx = -1;
+        }
+        updated = true;
+      }
+    } catch {}
+  }
+
+  if (updated || forceApply) {
+    applyRemoteFeatures(appConfig);
+    updateKaraoke();
+    if (appConfig.oneSignalAppId) {
+      initOneSignal(appConfig.oneSignalAppId);
+    }
+  }
+  return updated;
+}
+
+async function initConfig() {
+  const saved = localStorage.getItem('love_app_config');
+  if (saved) {
+    try { appConfig = { ...appConfig, ...JSON.parse(saved) }; } catch {}
+  }
+
+  const savedBg = localStorage.getItem('love_custom_bg');
+  if (savedBg && !appConfig.bgUrl) {
+    loadCustomImage(savedBg);
+  }
+
+  applyRemoteFeatures(appConfig);
+  await fetchRemoteConfig(false);
+
+  // Периодическая дистанционная проверка обновлений (каждые 60 сек и при возврате в приложение)
+  if (location.protocol.startsWith('http')) {
+    setInterval(() => {
+      if (!document.hidden) fetchRemoteConfig(false);
+    }, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) fetchRemoteConfig(false);
+    });
   }
 }
 
-async function syncRemoteConfig() {
-  if (!CFG.remoteConfigUrl) return;
-  try {
-    const sep = CFG.remoteConfigUrl.includes("?") ? "&" : "?";
-    const res = await fetch(`${CFG.remoteConfigUrl}${sep}ts=${Date.now()}`, { cache: "no-store" });
-    if (!res.ok) return;
-    const remote = await res.json();
-    if (!remote || typeof remote !== "object") return;
-
-    const localPin = CFG.pin;
-    const localOsKey = CFG.oneSignalRestKey;
-    const localPhotos = CFG.photos;
-
-    CFG = {
-      ...CFG,
-      ...remote,
-      pin: remote.pin || localPin,
-      oneSignalRestKey: remote.oneSignalRestKey || localOsKey,
-      photos: Array.isArray(remote.photos) && remote.photos.length ? remote.photos : localPhotos,
-      lyrics: Array.isArray(remote.lyrics) && remote.lyrics.length ? remote.lyrics : CFG.lyrics
-    };
-    saveConfig();
-    applyConfigToUI();
-    renderRemoteFeature();
-  } catch {
-    // Офлайн или нет config.json — работаем с локальными настройками
-  }
+function loadCustomImage(src) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => { customHeroImg = img; };
+  img.src = src;
 }
 
-function renderRemoteFeature() {
-  const slot = document.getElementById("remote-feature-slot");
-  if (!slot) return;
-  slot.innerHTML = "";
-  const feat = CFG.feature;
-  if (!feat || !feat.enabled) return;
-
-  const card = document.createElement("div");
-  card.style.cssText = `
-    background: rgba(10, 17, 34, 0.82);
-    border: 1px solid var(--border-pink);
-    border-radius: 14px;
-    padding: 10px 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  `;
-  const txt = document.createElement("div");
-  txt.innerHTML = `
-    <div style="font-size:12px;font-weight:900;color:var(--pink);">${escapeHtml(feat.title || "Специально для тебя")}</div>
-    <div style="font-size:11px;color:var(--ice-soft);margin-top:2px;">${escapeHtml(feat.subtitle || "")}</div>
-  `;
-  card.appendChild(txt);
-
-  if (feat.url) {
-    const a = document.createElement("a");
-    a.href = feat.url;
-    a.target = "_blank";
-    a.rel = "noopener";
-    a.textContent = feat.buttonText || "Открыть";
-    a.style.cssText = `
-      background: linear-gradient(135deg, var(--ice), var(--pink));
-      color: #04060E;
-      font-weight: 800;
-      font-size: 11px;
-      padding: 7px 11px;
-      border-radius: 9px;
-      text-decoration: none;
-      flex-shrink: 0;
-    `;
-    card.appendChild(a);
-  }
-  slot.appendChild(card);
-}
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (m) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[m]));
-}
-
-/* =========================================================
-   НАВИГАЦИЯ МЕЖДУ ВКЛАДКАМИ
-   ========================================================= */
-const navBtns = document.querySelectorAll(".nav-btn");
-const screens = document.querySelectorAll(".screen");
-
-function switchTab(targetId) {
-  screens.forEach((s) => s.classList.toggle("active", s.id === targetId));
-  navBtns.forEach((b) => b.classList.toggle("active", b.dataset.target === targetId));
-  if (targetId === "tab-2048") {
-    resize2048();
-    draw2048();
-  } else if (targetId === "tab-farm") {
-    if (window.FarmGame && window.FarmGame.onShow) window.FarmGame.onShow();
-  } else if (targetId === "tab-heart") {
-    resizeHeroCanvas();
-  }
-}
-
-navBtns.forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.target));
+// === НАВИГАЦИЯ ПО ВКЛАДКАМ ===
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+    btn.classList.add('active');
+    const target = document.getElementById(btn.dataset.target);
+    target.classList.add('active');
+    if (btn.dataset.target === 'tab-2048') resize2048();
+    if (btn.dataset.target === 'tab-farm' && window.resizeFarm) window.resizeFarm();
+  });
 });
 
-/* =========================================================
-   ИГРА 2048 (С ПЛАВНОЙ АНИМАЦИЕЙ И НЕОН-СТИЛЕМ)
-   ========================================================= */
-const canvas2048 = document.getElementById("canvas-2048");
-const ctx2048 = canvas2048.getContext("2d");
-const scoreEl = document.getElementById("score-2048");
-const bestEl = document.getElementById("best-2048");
-const btnReset2048 = document.getElementById("btn-reset-2048");
+// === ВКЛАДКА 1: ХОЛОД // ICE + ROSE СЦЕНА + ЭКВАЛАЙЗЕР ===
+const heroCanvas = document.getElementById('hero-canvas');
+const hCtx = heroCanvas.getContext('2d');
+const W = 240, H = 360;
+heroCanvas.width = W;
+heroCanvas.height = H;
 
-const TILE_COLORS = {
-  0: ["#0F172A", "#E2E8F0"],
-  2: ["#172554", "#E0F2FE"],
-  4: ["#1E1B4B", "#C7D2FE"],
-  8: ["#312E81", "#FBCFE8"],
-  16: ["#4C1D95", "#F9A8D4"],
-  32: ["#701A75", "#FDE047"],
-  64: ["#831843", "#FFFFFF"],
-  128: ["#0E7490", "#FFFFFF"],
-  256: ["#6D28D9", "#FFFFFF"],
-  512: ["#BE185D", "#FFFFFF"],
-  1024: ["#0369A1", "#FEF08A"],
-  2048: ["#EC4899", "#FFFFFF"]
+const particles = Array.from({ length: 64 }, () => ({
+  x: Math.random() * W,
+  y: Math.random() * H,
+  vx: (Math.random() - 0.5) * 0.35,
+  vy: 0.25 + Math.random() * 0.55,
+  size: Math.random() > 0.65 ? 2 : 1,
+  phase: Math.random() * Math.PI * 2
+}));
+
+const bursts = [];
+const fireworks = [];
+
+function spawnHeartBurst(clientX, clientY) {
+  const rect = heroCanvas.getBoundingClientRect();
+  const px = ((clientX - rect.left) / rect.width) * W;
+  const py = ((clientY - rect.top) / rect.height) * H;
+  const palette = ['#f472b6', '#7dd3fc', '#ec4899', '#e0f2fe'];
+  for (let i = 0; i < 12; i++) {
+    const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
+    const spd = 0.7 + Math.random() * 1.4;
+    bursts.push({
+      x: px, y: py,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 0.5,
+      life: 44 + Math.random() * 20,
+      color: palette[i % palette.length]
+    });
+  }
+  spawnPixelFirework(px, py);
+}
+
+function spawnPixelFirework(px, py) {
+  const colors = ['#7dd3fc', '#f472b6', '#ec4899', '#ffffff'];
+  for (let i = 0; i < 18; i++) {
+    const ang = (Math.PI * 2 * i) / 18;
+    const spd = 0.6 + Math.random() * 1.5;
+    fireworks.push({
+      x: px,
+      y: py,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      life: 28 + Math.random() * 14,
+      color: colors[i % colors.length]
+    });
+  }
+}
+
+function drawPixelRose(ctx, x, y, color) {
+  const rx = Math.round(x), ry = Math.round(y);
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(rx - 2, ry - 2, 5, 4);
+  ctx.fillStyle = '#ec4899';
+  ctx.fillRect(rx - 1, ry - 1, 3, 2);
+  ctx.fillStyle = color || '#7dd3fc';
+  ctx.fillRect(rx, ry + 2, 1, 3);
+  ctx.fillRect(rx - 2, ry + 3, 2, 1);
+}
+
+const audioEl = document.getElementById('bg-audio');
+let audioCtx = null, analyser = null, freqData = null;
+function initAnalyser() {
+  if (audioCtx) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    const src = audioCtx.createMediaElementSource(audioEl);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+    src.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+  } catch {
+    analyser = null;
+  }
+}
+
+let lastAutoFw = 0;
+
+function renderHero(t) {
+  hCtx.imageSmoothingEnabled = false;
+  const bpm = Number(appConfig.bpm) || 159;
+  const beatPhase = Math.abs(Math.sin((t / 1000) * (bpm / 60) * Math.PI));
+
+  let bass = 0;
+  if (analyser && freqData && isPlaying && hasRealAudio) {
+    analyser.getByteFrequencyData(freqData);
+    bass = (freqData[0] + freqData[1] + freqData[2] + freqData[3]) / (4 * 255);
+  } else if (isPlaying) {
+    bass = 0.25 + 0.55 * beatPhase;
+  }
+
+  if (customHeroImg) {
+    const scale = Math.max(W / customHeroImg.width, H / customHeroImg.height);
+    const dw = customHeroImg.width * scale;
+    const dh = customHeroImg.height * scale;
+    hCtx.drawImage(customHeroImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    hCtx.fillStyle = 'rgba(7, 11, 24, 0.44)';
+    hCtx.fillRect(0, 0, W, H);
+  } else {
+    hCtx.fillStyle = '#070b18';
+    hCtx.fillRect(0, 0, W, H);
+    hCtx.fillStyle = '#0d1633';
+    hCtx.fillRect(0, 56, W, 140);
+
+    for (let i = 0; i < 46; i++) {
+      const sx = (i * 67) % W;
+      const sy = (i * 31) % 165;
+      hCtx.fillStyle = Math.sin(t * 0.004 + i) > 0 ? '#7dd3fc' : '#f472b6';
+      hCtx.fillRect(sx, sy, 1, 1);
+    }
+
+    const moonPulse = isPlaying ? Math.round(bass * 3) : 0;
+    hCtx.fillStyle = 'rgba(125, 211, 252, 0.2)';
+    hCtx.fillRect(156 - moonPulse, 30 - moonPulse, 40 + moonPulse * 2, 40 + moonPulse * 2);
+    hCtx.fillStyle = '#e0f2fe';
+    hCtx.fillRect(160, 34, 32, 32);
+    hCtx.fillStyle = '#070b18';
+    hCtx.fillRect(160, 34, 4, 4);
+    hCtx.fillRect(188, 34, 4, 4);
+    hCtx.fillRect(160, 62, 4, 4);
+    hCtx.fillRect(188, 62, 4, 4);
+
+    hCtx.fillStyle = '#0a1229';
+    hCtx.fillRect(0, 190, W, 170);
+    for (let y = 194; y < 340; y += 6) {
+      const w = Math.max(4, 28 - (y - 190) * 0.1 + Math.sin(t * 0.005 + y) * 4);
+      hCtx.fillStyle = y % 12 === 2 ? '#7dd3fc' : '#f472b6';
+      hCtx.fillRect(Math.round(176 - w / 2), y, Math.round(w), 1);
+    }
+
+    hCtx.fillStyle = '#141c2f';
+    hCtx.fillRect(24, 248, 178, 14);
+    hCtx.fillStyle = '#24324d';
+    hCtx.fillRect(24, 246, 178, 3);
+    for (let px = 38; px < 194; px += 28) {
+      hCtx.fillStyle = '#0c111e';
+      hCtx.fillRect(px, 262, 5, 36);
+    }
+
+    hCtx.fillStyle = '#24324d';
+    hCtx.fillRect(92, 232, 46, 3);
+    hCtx.fillRect(92, 238, 46, 3);
+
+    hCtx.fillStyle = '#121c36';
+    hCtx.fillRect(102, 218, 9, 18);
+    hCtx.fillStyle = '#7dd3fc';
+    hCtx.fillRect(103, 214, 6, 4);
+
+    hCtx.fillStyle = '#231f4d';
+    hCtx.fillRect(116, 221, 8, 15);
+    hCtx.fillStyle = '#f472b6';
+    hCtx.fillRect(117, 217, 6, 4);
+
+    if (isPlaying) {
+      drawPixelRose(hCtx, 113, 203 + Math.sin(t * 0.008) * 2, '#7dd3fc');
+    }
+  }
+
+  if (isPlaying && bass > 0.65 && t - lastAutoFw > 700) {
+    lastAutoFw = t;
+    spawnPixelFirework(40 + Math.random() * 160, 45 + Math.random() * 75);
+  }
+
+  particles.forEach((p) => {
+    p.x += p.vx + Math.sin(t * 0.002 + p.phase) * 0.25;
+    p.y += appConfig.effect === 'fireflies' ? Math.cos(t * 0.003 + p.phase) * 0.3 : p.vy;
+    if (p.y > H) { p.y = -4; p.x = Math.random() * W; }
+    if (p.x < 0) p.x = W;
+    if (p.x > W) p.x = 0;
+
+    if (appConfig.effect === 'sakura') hCtx.fillStyle = '#f472b6';
+    else if (appConfig.effect === 'snow') hCtx.fillStyle = '#e0f2fe';
+    else hCtx.fillStyle = Math.sin(t * 0.008 + p.phase) > 0 ? '#7dd3fc' : '#f472b6';
+
+    hCtx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+  });
+
+  for (let i = fireworks.length - 1; i >= 0; i--) {
+    const f = fireworks[i];
+    f.x += f.vx;
+    f.y += f.vy;
+    f.vy += 0.025;
+    f.life--;
+    hCtx.fillStyle = f.color;
+    hCtx.fillRect(Math.round(f.x), Math.round(f.y), 2, 2);
+    if (f.life <= 0) fireworks.splice(i, 1);
+  }
+
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i];
+    b.x += b.vx;
+    b.y += b.vy;
+    b.vy += 0.025;
+    b.life--;
+    drawPixelRose(hCtx, b.x, b.y, b.color);
+    if (b.life <= 0) bursts.splice(i, 1);
+  }
+
+  const bars = 24;
+  const barW = 6;
+  const gap = 3;
+  const totalW = bars * (barW + gap);
+  const startX = Math.floor((W - totalW) / 2);
+  const baseY = H - 32;
+  for (let i = 0; i < bars; i++) {
+    let val = 0.12;
+    if (analyser && freqData && isPlaying && hasRealAudio) {
+      val = freqData[i % freqData.length] / 255;
+    } else if (isPlaying) {
+      val = 0.22 + 0.52 * Math.abs(Math.sin(t * 0.007 + i * 0.5));
+    }
+    const bh = Math.max(2, Math.round(val * 22));
+    hCtx.fillStyle = i % 2 === 0 ? '#7dd3fc' : '#f472b6';
+    hCtx.fillRect(startX + i * (barW + gap), baseY - bh, barW, bh);
+  }
+
+  updateKaraoke();
+  requestAnimationFrame(renderHero);
+}
+
+const btnPlay = document.getElementById('btn-play');
+const discBadge = document.getElementById('disc-badge');
+const progressFill = document.getElementById('progress-fill');
+const progressTrack = document.getElementById('progress-track');
+const timeCurEl = document.getElementById('time-cur');
+const timeDurEl = document.getElementById('time-dur');
+
+let hasRealAudio = false;
+let lastLyricIdx = -1;
+const KINETIC_MODES = ['impact', 'wave', 'zoom', 'spark'];
+
+audioEl.addEventListener('canplaythrough', () => { hasRealAudio = true; });
+audioEl.addEventListener('loadedmetadata', () => { if (audioEl.duration > 0) hasRealAudio = true; });
+audioEl.addEventListener('error', () => { hasRealAudio = false; });
+
+function fmtSec(sec) {
+  if (!isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+function togglePlay() {
+  initAnalyser();
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+  isPlaying = !isPlaying;
+  btnPlay.textContent = isPlaying ? '❚❚' : '▶';
+  discBadge.classList.toggle('spinning', isPlaying);
+
+  if (hasRealAudio && audioEl.src) {
+    if (isPlaying) audioEl.play().catch(() => {});
+    else audioEl.pause();
+  } else {
+    if (isPlaying) startFallbackSynth();
+    else stopFallbackSynth();
+  }
+}
+
+function startFallbackSynth() {
+  stopFallbackSynth();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  const ctx = new AudioCtx();
+  const notes = [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 349.23];
+  let step = 0;
+  synthTimer = setInterval(() => {
+    synthTime += 0.5;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = notes[step % notes.length];
+    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.46);
+    step++;
+  }, 500);
+}
+
+function stopFallbackSynth() {
+  clearInterval(synthTimer);
+}
+
+function updateKaraoke() {
+  const curTime = hasRealAudio ? audioEl.currentTime : synthTime;
+  const durTime = hasRealAudio ? (audioEl.duration || 100) : 60;
+
+  if (timeCurEl) timeCurEl.textContent = fmtSec(curTime);
+  if (timeDurEl) timeDurEl.textContent = fmtSec(hasRealAudio ? audioEl.duration : 60);
+  if (progressFill) progressFill.style.width = `${Math.min(100, (curTime / durTime) * 100)}%`;
+
+  const lines = appConfig.lyrics || [];
+  if (!lines.length) return;
+
+  let idx = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (curTime >= lines[i].time) idx = i;
+  }
+
+  if (idx !== lastLyricIdx) {
+    lastLyricIdx = idx;
+    const prevEl = document.getElementById('lyric-prev');
+    const currEl = document.getElementById('lyric-curr');
+    const nextEl = document.getElementById('lyric-next');
+
+    prevEl.textContent = lines[idx - 1] ? lines[idx - 1].text : '';
+    nextEl.textContent = lines[idx + 1] ? lines[idx + 1].text : '';
+
+    const mode = lines[idx].mode || KINETIC_MODES[idx % KINETIC_MODES.length];
+    currEl.className = 'lyric-line curr';
+    void currEl.offsetWidth;
+    currEl.textContent = lines[idx].text;
+    currEl.classList.add('anim-' + mode);
+    updateBpmBadge(appConfig);
+  }
+}
+
+if (progressTrack) {
+  progressTrack.addEventListener('click', (e) => {
+    const rect = progressTrack.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    if (hasRealAudio && isFinite(audioEl.duration)) {
+      audioEl.currentTime = ratio * audioEl.duration;
+    } else {
+      synthTime = ratio * 60;
+    }
+  });
+}
+
+btnPlay.addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePlay();
+});
+
+document.getElementById('btn-fullscreen').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+
+heroCanvas.addEventListener('pointerdown', (e) => {
+  spawnHeartBurst(e.clientX, e.clientY);
+  if (!isPlaying) togglePlay();
+});
+
+const effectsOrder = ['snow', 'sakura', 'fireflies'];
+const effectIcons = { snow: '❄️', sakura: '🌹', fireflies: '✨' };
+document.getElementById('btn-effect').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const next = effectsOrder[(effectsOrder.indexOf(appConfig.effect) + 1) % effectsOrder.length];
+  appConfig.effect = next;
+  e.target.textContent = effectIcons[next];
+  localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+});
+
+// === ВКЛАДКА 2: 2048 ===
+const c2048 = document.getElementById('canvas-2048');
+const ctx2048 = c2048.getContext('2d');
+let grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+let visualTiles = [];
+let score2048 = 0;
+let best2048 = Number(localStorage.getItem('best_2048') || 0);
+document.getElementById('best-2048').textContent = best2048;
+
+const HEART_COLORS = {
+  2: '#7dd3fc',
+  4: '#38bdf8',
+  8: '#f472b6',
+  16: '#ec4899',
+  32: '#e879f9',
+  64: '#c084fc',
+  128: '#818cf8',
+  256: '#22d3ee',
+  512: '#34d399',
+  1024: '#fbbf24',
+  2048: '#fb7185'
 };
 
-let grid2048 = [];
-let score2048 = 0;
-let best2048 = Number(localStorage.getItem("best_2048_kholod") || 0);
-let animTiles2048 = [];
-let last2048Frame = 0;
-bestEl.textContent = best2048;
-
 function resize2048() {
-  const wrap = document.getElementById("board-2048-wrap");
-  if (!wrap) return;
-  const size = Math.max(240, Math.min(wrap.clientWidth - 16, wrap.clientHeight - 16, 400));
-  const dpr = window.devicePixelRatio || 1;
-  canvas2048.style.width = size + "px";
-  canvas2048.style.height = size + "px";
-  canvas2048.width = Math.floor(size * dpr);
-  canvas2048.height = Math.floor(size * dpr);
-  ctx2048.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const wrap = document.getElementById('board-2048-wrap');
+  const size = Math.min(wrap.clientWidth - 12, wrap.clientHeight - 12, 420);
+  c2048.width = size;
+  c2048.height = size;
 }
 
-function init2048() {
-  grid2048 = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
-  score2048 = 0;
-  animTiles2048 = [];
-  scoreEl.textContent = 0;
-  spawnTile2048(true);
-  spawnTile2048(true);
-  draw2048();
+function syncVisualTiles(mergedCoords = new Set(), spawnedCoord = null) {
+  const nextTiles = [];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const val = grid[r][c];
+      if (!val) continue;
+      const key = `${r},${c}`;
+      const existing = visualTiles.find((t) => t.r === r && t.c === c);
+      const isMerged = mergedCoords.has(key);
+      const isSpawned = spawnedCoord === key;
+      nextTiles.push({
+        val,
+        r,
+        c,
+        visR: existing ? existing.visR : r,
+        visC: existing ? existing.visC : c,
+        scale: isSpawned ? 0.35 : isMerged ? 1.22 : existing ? existing.scale : 1,
+        targetScale: 1
+      });
+    }
+  }
+  visualTiles = nextTiles;
 }
 
-function spawnTile2048(isSpawn = false) {
+function addRandomTile() {
   const empty = [];
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 4; c++) {
-      if (grid2048[r][c] === 0) empty.push([r, c]);
+      if (grid[r][c] === 0) empty.push([r, c]);
     }
   }
-  if (!empty.length) return;
+  if (!empty.length) return null;
   const [r, c] = empty[Math.floor(Math.random() * empty.length)];
-  const val = Math.random() < 0.88 ? 2 : 4;
-  grid2048[r][c] = val;
-  if (isSpawn) {
-    animTiles2048.push({
-      val,
-      fromR: r,
-      fromC: c,
-      toR: r,
-      toC: c,
-      t: 0,
-      pop: true
-    });
-  }
+  grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+  return `${r},${c}`;
 }
 
-function slideLine(line, rowIndex, dir) {
-  const nonZero = line.filter((v) => v !== 0);
-  const res = [];
-  const moves = [];
-  let i = 0;
-  while (i < nonZero.length) {
-    if (i + 1 < nonZero.length && nonZero[i] === nonZero[i + 1]) {
-      const merged = nonZero[i] * 2;
-      res.push(merged);
-      score2048 += merged;
-      moves.push({ val: merged, pop: true, toIndex: res.length - 1 });
-      i += 2;
-    } else {
-      res.push(nonZero[i]);
-      moves.push({ val: nonZero[i], pop: false, toIndex: res.length - 1 });
-      i += 1;
+function reset2048() {
+  grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+  visualTiles = [];
+  score2048 = 0;
+  document.getElementById('score-2048').textContent = '0';
+  const s1 = addRandomTile();
+  const s2 = addRandomTile();
+  syncVisualTiles(new Set(), s2 || s1);
+}
+
+function drawBigPixelHeart(ctx, cx, cy, size, fill) {
+  const pattern = [
+    '011000110',
+    '111101111',
+    '111111111',
+    '111111111',
+    '011111110',
+    '001111100',
+    '000111000',
+    '000010000'
+  ];
+  const px = Math.floor(size / 10);
+  const startX = Math.round(cx - (9 * px) / 2);
+  const startY = Math.round(cy - (8 * px) / 2);
+
+  ctx.fillStyle = '#070b18';
+  for (let r = 0; r < pattern.length; r++) {
+    for (let c = 0; c < pattern[r].length; c++) {
+      if (pattern[r][c] === '1') {
+        ctx.fillRect(startX + c * px - 2, startY + r * px - 2, px + 4, px + 4);
+      }
     }
   }
-  while (res.length < 4) res.push(0);
-  return { res, moves, rowIndex, dir };
+  ctx.fillStyle = fill;
+  for (let r = 0; r < pattern.length; r++) {
+    for (let c = 0; c < pattern[r].length; c++) {
+      if (pattern[r][c] === '1') {
+        ctx.fillRect(startX + c * px, startY + r * px, px, px);
+      }
+    }
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.fillRect(startX + 2 * px, startY + 1 * px, px, px);
+}
+
+function loop2048() {
+  const S = c2048.width;
+  if (S) {
+    const pad = 10;
+    const cell = (S - pad * 5) / 4;
+
+    ctx2048.fillStyle = '#070b19';
+    ctx2048.fillRect(0, 0, S, S);
+
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const x = pad + c * (cell + pad);
+        const y = pad + r * (cell + pad);
+        ctx2048.fillStyle = '#111a33';
+        ctx2048.fillRect(x, y, cell, cell);
+        ctx2048.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+        ctx2048.lineWidth = 2;
+        ctx2048.strokeRect(x, y, cell, cell);
+      }
+    }
+
+    for (const tile of visualTiles) {
+      tile.visR += (tile.r - tile.visR) * 0.34;
+      tile.visC += (tile.c - tile.visC) * 0.34;
+      tile.scale += (tile.targetScale - tile.scale) * 0.25;
+
+      const cx = pad + tile.visC * (cell + pad) + cell / 2;
+      const cy = pad + tile.visR * (cell + pad) + cell / 2;
+      const color = HEART_COLORS[tile.val] || '#f472b6';
+
+      ctx2048.save();
+      ctx2048.translate(cx, cy);
+      ctx2048.scale(tile.scale, tile.scale);
+      drawBigPixelHeart(ctx2048, 0, 0, cell * 0.85, color);
+
+      ctx2048.fillStyle = '#ffffff';
+      ctx2048.font = `bold ${tile.val >= 1024 ? 12 : 15}px "Press Start 2P", monospace`;
+      ctx2048.textAlign = 'center';
+      ctx2048.textBaseline = 'middle';
+      ctx2048.strokeStyle = '#070b18';
+      ctx2048.lineWidth = 4;
+      ctx2048.strokeText(String(tile.val), 0, 2);
+      ctx2048.fillText(String(tile.val), 0, 2);
+      ctx2048.restore();
+    }
+  }
+  requestAnimationFrame(loop2048);
+}
+
+function slideRowWithMerge(row, rowIndex, isVertical, colIndex, mergedSet) {
+  const nonZero = [];
+  for (let i = 0; i < 4; i++) {
+    if (row[i] !== 0) {
+      const prevTile = visualTiles.find((t) => (isVertical ? (t.c === colIndex && t.r === i) : (t.r === rowIndex && t.c === i)));
+      nonZero.push({
+        val: row[i],
+        visR: prevTile ? prevTile.visR : (isVertical ? i : rowIndex),
+        visC: prevTile ? prevTile.visC : (isVertical ? colIndex : i)
+      });
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < nonZero.length; i++) {
+    if (i < nonZero.length - 1 && nonZero[i].val === nonZero[i + 1].val) {
+      const mergedVal = nonZero[i].val * 2;
+      score2048 += mergedVal;
+      const targetIdx = out.length;
+      const key = isVertical ? `${targetIdx},${colIndex}` : `${rowIndex},${targetIdx}`;
+      mergedSet.add(key);
+      out.push({ val: mergedVal, visR: nonZero[i].visR, visC: nonZero[i].visC });
+      i++;
+    } else {
+      out.push(nonZero[i]);
+    }
+  }
+
+  while (out.length < 4) out.push({ val: 0, visR: 0, visC: 0 });
+  return out;
 }
 
 function move2048(dir) {
-  const prev = JSON.stringify(grid2048);
-  animTiles2048 = [];
+  const prev = JSON.stringify(grid);
+  const mergedSet = new Set();
 
-  if (dir === "left" || dir === "right") {
+  if (dir === 'left') {
     for (let r = 0; r < 4; r++) {
-      const row = dir === "left" ? [...grid2048[r]] : [...grid2048[r]].reverse();
-      const { res, moves } = slideLine(row, r, dir);
-      const finalRow = dir === "left" ? res : res.reverse();
-      grid2048[r] = finalRow;
-      moves.forEach((m) => {
-        const toC = dir === "left" ? m.toIndex : 3 - m.toIndex;
-        animTiles2048.push({
-          val: m.val,
-          fromR: r,
-          fromC: toC,
-          toR: r,
-          toC,
-          t: 0.25,
-          pop: m.pop
-        });
+      const res = slideRowWithMerge(grid[r], r, false, 0, mergedSet);
+      grid[r] = res.map((x) => x.val);
+    }
+  } else if (dir === 'right') {
+    for (let r = 0; r < 4; r++) {
+      const rev = [...grid[r]].reverse();
+      const res = slideRowWithMerge(rev, r, false, 0, new Set());
+      grid[r] = res.map((x) => x.val).reverse();
+      res.forEach((item, idx) => {
+        const c = 3 - idx;
+        if (item.val && idx < res.length - 1 && rev[idx] === rev[idx + 1]) mergedSet.add(`${r},${c}`);
       });
     }
-  } else {
+  } else if (dir === 'up') {
     for (let c = 0; c < 4; c++) {
-      const col = [0, 1, 2, 3].map((r) => grid2048[r][c]);
-      const ordered = dir === "up" ? col : [...col].reverse();
-      const { res, moves } = slideLine(ordered, c, dir);
-      const finalCol = dir === "up" ? res : res.reverse();
-      for (let r = 0; r < 4; r++) grid2048[r][c] = finalCol[r];
-      moves.forEach((m) => {
-        const toR = dir === "up" ? m.toIndex : 3 - m.toIndex;
-        animTiles2048.push({
-          val: m.val,
-          fromR: toR,
-          fromC: c,
-          toR,
-          toC: c,
-          t: 0.25,
-          pop: m.pop
-        });
-      });
+      const col = [grid[0][c], grid[1][c], grid[2][c], grid[3][c]];
+      const res = slideRowWithMerge(col, 0, true, c, mergedSet);
+      for (let r = 0; r < 4; r++) grid[r][c] = res[r].val;
+    }
+  } else if (dir === 'down') {
+    for (let c = 0; c < 4; c++) {
+      const col = [grid[3][c], grid[2][c], grid[1][c], grid[0][c]];
+      const res = slideRowWithMerge(col, 0, true, c, new Set());
+      for (let r = 0; r < 4; r++) grid[r][c] = res[3 - r].val;
+      for (let idx = 0; idx < 3; idx++) {
+        if (col[idx] !== 0 && col[idx] === col[idx + 1]) mergedSet.add(`${3 - idx},${c}`);
+      }
     }
   }
 
-  if (JSON.stringify(grid2048) !== prev) {
-    spawnTile2048(true);
-    scoreEl.textContent = score2048;
+  if (JSON.stringify(grid) !== prev) {
+    const spawned = addRandomTile();
+    syncVisualTiles(mergedSet, spawned);
+    document.getElementById('score-2048').textContent = score2048;
     if (score2048 > best2048) {
       best2048 = score2048;
-      bestEl.textContent = best2048;
-      localStorage.setItem("best_2048_kholod", best2048);
+      localStorage.setItem('best_2048', best2048);
+      document.getElementById('best-2048').textContent = best2048;
     }
-    canvas2048.classList.remove("pulse");
-    void canvas2048.offsetWidth;
-    canvas2048.classList.add("pulse");
-  }
-  draw2048();
-}
-
-function roundRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-function draw2048(now = performance.now()) {
-  const dt = Math.min(0.05, (now - (last2048Frame || now)) / 1000);
-  last2048Frame = now;
-
-  const size = parseFloat(canvas2048.style.width) || 340;
-  const pad = Math.round(size * 0.035);
-  const gap = Math.round(size * 0.028);
-  const cell = (size - pad * 2 - gap * 3) / 4;
-
-  ctx2048.clearRect(0, 0, size, size);
-  ctx2048.fillStyle = "#080E1F";
-  roundRectPath(ctx2048, 0, 0, size, size, 16);
-  ctx2048.fill();
-
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const x = pad + c * (cell + gap);
-      const y = pad + r * (cell + gap);
-      const val = grid2048[r][c];
-      const [bg, fg] = TILE_COLORS[val] || ["#EC4899", "#FFFFFF"];
-
-      ctx2048.fillStyle = val === 0 ? "rgba(15, 23, 42, 0.85)" : bg;
-      roundRectPath(ctx2048, x, y, cell, cell, 10);
-      ctx2048.fill();
-
-      ctx2048.strokeStyle = val === 0 ? "rgba(125,211,252,0.12)" : "rgba(244,114,182,0.45)";
-      ctx2048.lineWidth = 1.5;
-      ctx2048.stroke();
-
-      if (val !== 0) {
-        let scale = 1;
-        const match = animTiles2048.find((t) => t.toR === r && t.toC === c);
-        if (match && match.pop && match.t < 1) {
-          match.t = Math.min(1, match.t + dt * 7);
-          scale = 0.72 + 0.28 * Math.sin((match.t * Math.PI) / 2);
-        }
-
-        ctx2048.save();
-        ctx2048.translate(x + cell / 2, y + cell / 2);
-        ctx2048.scale(scale, scale);
-        ctx2048.fillStyle = fg;
-        const fontPx = val >= 1024 ? Math.round(cell * 0.27) : val >= 128 ? Math.round(cell * 0.32) : Math.round(cell * 0.4);
-        ctx2048.font = `900 ${fontPx}px 'Montserrat', sans-serif`;
-        ctx2048.textAlign = "center";
-        ctx2048.textBaseline = "middle";
-        ctx2048.fillText(String(val), 0, 1);
-        ctx2048.restore();
-      }
+    if (mergedSet.size > 0) {
+      c2048.classList.add('pulse');
+      setTimeout(() => c2048.classList.remove('pulse'), 120);
     }
   }
 }
 
-let sX = 0, sY = 0;
-const boardWrap2048 = document.getElementById("board-2048-wrap");
-boardWrap2048.addEventListener("touchstart", (e) => {
-  sX = e.touches[0].clientX;
-  sY = e.touches[0].clientY;
+let touchStartX = 0, touchStartY = 0;
+const wrap2048 = document.getElementById('board-2048-wrap');
+wrap2048.addEventListener('touchstart', (e) => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
 }, { passive: true });
-boardWrap2048.addEventListener("touchend", (e) => {
-  const dx = e.changedTouches[0].clientX - sX;
-  const dy = e.changedTouches[0].clientY - sY;
+
+wrap2048.addEventListener('touchend', (e) => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-  if (Math.abs(dx) > Math.abs(dy)) move2048(dx > 0 ? "right" : "left");
-  else move2048(dy > 0 ? "down" : "up");
+  if (Math.abs(dx) > Math.abs(dy)) move2048(dx > 0 ? 'right' : 'left');
+  else move2048(dy > 0 ? 'down' : 'up');
 }, { passive: true });
 
-window.addEventListener("keydown", (e) => {
-  if (!document.getElementById("tab-2048").classList.contains("active")) return;
-  if (e.key === "ArrowLeft" || e.key === "a") move2048("left");
-  if (e.key === "ArrowRight" || e.key === "d") move2048("right");
-  if (e.key === "ArrowUp" || e.key === "w") move2048("up");
-  if (e.key === "ArrowDown" || e.key === "s") move2048("down");
-});
-btnReset2048.addEventListener("click", init2048);
-
-/* =========================================================
-   ГЛАВНЫЙ ЭКРАН: ХОЛОД // ICE × ROSE + WEBAUDIO FFT + СЦЕНЫ
-   ========================================================= */
-const heroCanvas = document.getElementById("hero-canvas");
-const hctx = heroCanvas.getContext("2d");
-const audioEl = document.getElementById("bg-audio");
-const btnPlay = document.getElementById("btn-play");
-const btnEffect = document.getElementById("btn-effect");
-const btnSceneFx = document.getElementById("btn-scene-fx");
-const btnBurstFx = document.getElementById("btn-burst-fx");
-const heroTitleEl = document.getElementById("hero-title");
-const heroSubEl = document.getElementById("hero-subtitle");
-const discBadgeEl = document.getElementById("disc-badge");
-const kineticBadgeEl = document.getElementById("kinetic-badge");
-const karaokeBoxEl = document.getElementById("karaoke-box");
-const lyricSubtagEl = document.getElementById("lyric-subtag");
-const lyricWrapEl = document.getElementById("lyric-wrap");
-const lyricCurrEl = document.getElementById("lyric-curr");
-const lyricNextEl = document.getElementById("lyric-next");
-const timeCurEl = document.getElementById("time-cur");
-const timeDurEl = document.getElementById("time-dur");
-const progressTrack = document.getElementById("progress-track");
-const progressFill = document.getElementById("progress-fill");
-const heroTopEl = document.getElementById("hero-top");
-const heroPlayerBarEl = document.getElementById("hero-player-bar");
-
-let heroW = 0, heroH = 0, heroDpr = 1;
-let isPlaying = false;
-let effectMode = 0; // 0: Снежинки + Искры, 1: Лёд + Розовые лепестки, 2: Космос / Неон
-let sceneIndex = 0;
-let sceneTransition = 0;
-let transitionKind = "glitch";
-let lastBeatTime = 0;
-let lastLyricIdx = -1;
-let lineAnimCursor = 0;
-let uiFadeTimer = null;
-
-// Web Audio API (FFT + бас + пульсация в 159 BPM когда нет аудиопотока)
-let audioCtx = null;
-let analyser = null;
-let freqData = null;
-let audioSourceConnected = false;
-
-let bassEnergy = 0;
-let midEnergy = 0;
-let trebleEnergy = 0;
-let beatPulse = 0;
-let shakeX = 0;
-let shakeY = 0;
-let rgbGlitchIntensity = 0;
-
-// Фото Кен Бёрнс
-const photoCache = new Map();
-let kbPanX = 0.5, kbPanY = 0.5, kbZoom = 1.06, kbDirX = 1, kbDirY = 0.6;
-
-function getActivePhotoImg() {
-  const url = CFG.photos[CFG.photoIndex] || CFG.photoDataUrl;
-  if (!url) return null;
-  if (photoCache.has(url)) {
-    const img = photoCache.get(url);
-    return img.complete && img.naturalWidth > 0 ? img : null;
-  }
-  const img = new Image();
-  img.onload = () => {
-    kbPanX = 0.35 + Math.random() * 0.3;
-    kbPanY = 0.35 + Math.random() * 0.3;
-  };
-  img.src = url;
-  photoCache.set(url, img);
-  return null;
-}
-
-const SCENES = [
-  { name: "Ледяная туманность", skyTop: "#03050C", skyMid: "#0B152B", skyBot: "#1B1230", glowA: "#7DD3FC", glowB: "#EC4899" },
-  { name: "Розовый мороз", skyTop: "#06040E", skyMid: "#1E0F2B", skyBot: "#361239", glowA: "#F472B6", glowB: "#7DD3FC" },
-  { name: "Полночный иней", skyTop: "#020611", skyMid: "#091B33", skyBot: "#12294A", glowA: "#38BDF8", glowB: "#A855F7" },
-  { name: "Неоновый рассвет", skyTop: "#050510", skyMid: "#171438", skyBot: "#2D1338", glowA: "#818CF8", glowB: "#F472B6" },
-  { name: "Хрустальная бездна", skyTop: "#030712", skyMid: "#0C2136", skyBot: "#1E1638", glowA: "#67E8F9", glowB: "#EC4899" }
-];
-
-const STARS = Array.from({ length: 120 }, () => ({
-  x: Math.random(),
-  y: Math.random() * 0.65,
-  r: 0.7 + Math.random() * 1.9,
-  tw: Math.random() * Math.PI * 2,
-  sp: 1.4 + Math.random() * 2.8,
-  pink: Math.random() < 0.25
-}));
-
-const PARTICLES = Array.from({ length: 78 }, () => ({
-  x: Math.random(),
-  y: Math.random(),
-  vx: (Math.random() - 0.5) * 0.04,
-  vy: 0.04 + Math.random() * 0.09,
-  size: 2 + Math.random() * 4.5,
-  phase: Math.random() * Math.PI * 2,
-  type: Math.random() < 0.35 ? "petal" : "snow"
-}));
-
-const HEARTS = [];
-const FIREWORKS = [];
-const SHOCKWAVES = [];
-
-function resizeHeroCanvas() {
-  const rect = heroCanvas.getBoundingClientRect();
-  heroW = Math.max(300, rect.width || window.innerWidth);
-  heroH = Math.max(300, rect.height || (window.innerHeight - 60));
-  heroDpr = Math.min(window.devicePixelRatio || 1, 2);
-  heroCanvas.width = Math.floor(heroW * heroDpr);
-  heroCanvas.height = Math.floor(heroH * heroDpr);
-  hctx.setTransform(heroDpr, 0, 0, heroDpr, 0, 0);
-}
-
-window.addEventListener("resize", () => {
-  resizeHeroCanvas();
-  resize2048();
-  draw2048();
+window.addEventListener('keydown', (e) => {
+  if (!document.getElementById('tab-2048').classList.contains('active')) return;
+  if (e.key === 'ArrowLeft') move2048('left');
+  if (e.key === 'ArrowRight') move2048('right');
+  if (e.key === 'ArrowUp') move2048('up');
+  if (e.key === 'ArrowDown') move2048('down');
 });
 
-function setupWebAudio() {
-  try {
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AC();
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.78;
-      freqData = new Uint8Array(analyser.frequencyBinCount);
-    }
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume();
-    }
-    if (!audioSourceConnected && audioEl && audioEl.src) {
-      const src = audioCtx.createMediaElementSource(audioEl);
-      src.connect(analyser);
-      analyser.connect(audioCtx.destination);
-      audioSourceConnected = true;
-    }
-  } catch {
-    // Fallback на синтетический 159 BPM ритм
-  }
-}
-
-function updateAudioAnalysis(t, dt) {
-  let rawBass = 0, rawMid = 0, rawTreble = 0;
-
-  if (analyser && freqData && isPlaying) {
-    analyser.getByteFrequencyData(freqData);
-    for (let i = 1; i < 10; i++) rawBass += freqData[i];
-    rawBass = rawBass / (9 * 255);
-
-    for (let i = 10; i < 48; i++) rawMid += freqData[i];
-    rawMid = rawMid / (38 * 255);
-
-    for (let i = 48; i < 110; i++) rawTreble += freqData[i];
-    rawTreble = rawTreble / (62 * 255);
-  }
-
-  // Если трек не загружен / тишина в анализе — мягкий пульс в темпе 159 BPM (2.65 ударов/сек)
-  if (rawBass < 0.04 && isPlaying) {
-    const bpmPhase = ((t * 159) / 60) % 1;
-    const kick = Math.pow(Math.max(0, 1 - bpmPhase * 3.2), 2.2);
-    rawBass = 0.28 + kick * 0.58;
-    rawMid = 0.25 + 0.15 * Math.sin(t * 5.3);
-    rawTreble = 0.2 + 0.15 * Math.cos(t * 8.1);
-  } else if (!isPlaying) {
-    rawBass = 0.06 + 0.04 * Math.sin(t * 2.1);
-    rawMid = 0.04;
-    rawTreble = 0.04;
-  }
-
-  bassEnergy += (rawBass - bassEnergy) * Math.min(1, dt * 16);
-  midEnergy += (rawMid - midEnergy) * Math.min(1, dt * 12);
-  trebleEnergy += (rawTreble - trebleEnergy) * Math.min(1, dt * 14);
-
-  const thresh = 0.42 + (1 - CFG.beatSensitivity) * 0.35;
-  if (isPlaying && bassEnergy > thresh && t - lastBeatTime > 0.24) {
-    lastBeatTime = t;
-    beatPulse = Math.min(1.4, 0.55 + bassEnergy * 0.85);
-    kineticBadgeEl.classList.remove("beat-flash");
-    void kineticBadgeEl.offsetWidth;
-    kineticBadgeEl.classList.add("beat-flash");
-
-    if (CFG.enableFireworks && Math.random() < 0.36) {
-      spawnFirework(
-        heroW * (0.2 + Math.random() * 0.6),
-        heroH * (0.14 + Math.random() * 0.24),
-        Math.random() < 0.5 ? "#7DD3FC" : "#F472B6"
-      );
-    }
-    if (CFG.enableHearts && bassEnergy > 0.68 && Math.random() < 0.42) {
-      spawnHeart(heroW * (0.25 + Math.random() * 0.5), heroH * 0.68, 1);
-    }
-  }
-
-  beatPulse = Math.max(0, beatPulse - dt * 3.4);
-
-  const shakeAmp = (CFG.shakeStrength || 0) * Math.max(0, bassEnergy - 0.32) * 14;
-  shakeX = (Math.random() - 0.5) * 2 * shakeAmp;
-  shakeY = (Math.random() - 0.5) * 2 * shakeAmp;
-  rgbGlitchIntensity = Math.max(0, (bassEnergy - 0.62) * 2.2);
-}
-
-/* =========================================================
-   ЭФФЕКТЫ: СЕРДЕЧКИ, САЛЮТЫ, ШОКВЕЙВЫ
-   ========================================================= */
-function spawnHeart(x, y, count = 1) {
-  if (!CFG.enableHearts) return;
-  for (let i = 0; i < count; i++) {
-    HEARTS.push({
-      x: x + (Math.random() - 0.5) * 24,
-      y: y + (Math.random() - 0.5) * 14,
-      vx: (Math.random() - 0.5) * 1.8,
-      vy: -(1.4 + Math.random() * 2.4),
-      size: 11 + Math.random() * 14,
-      rot: (Math.random() - 0.5) * 0.5,
-      vRot: (Math.random() - 0.5) * 0.04,
-      alpha: 1,
-      color: Math.random() < 0.68 ? "#F472B6" : "#7DD3FC"
-    });
-  }
-}
-
-function spawnFirework(x, y, color = "#F472B6") {
-  if (!CFG.enableFireworks) return;
-  SHOCKWAVES.push({ x, y, r: 4, maxR: 62 + Math.random() * 34, alpha: 0.85, color });
-  const n = 22;
-  for (let i = 0; i < n; i++) {
-    const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.2;
-    const spd = 1.6 + Math.random() * 3.6;
-    FIREWORKS.push({
-      x,
-      y,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd,
-      life: 1,
-      decay: 0.017 + Math.random() * 0.014,
-      color: i % 3 === 0 ? "#7DD3FC" : color
-    });
-  }
-}
-
-function drawHeartShape(ctx, x, y, size, rot, alpha, color) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(rot);
-  ctx.globalAlpha = Math.max(0, alpha);
-  ctx.fillStyle = color;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = 10;
-  const s = size * 0.055;
-  ctx.beginPath();
-  ctx.moveTo(0, s * 6);
-  ctx.bezierCurveTo(-s * 12, -s * 4, -s * 12, -s * 14, 0, -s * 6);
-  ctx.bezierCurveTo(s * 12, -s * 14, s * 12, -s * 4, 0, s * 6);
-  ctx.fill();
-  ctx.restore();
-}
-
-/* =========================================================
-   ПИКСЕЛЬНАЯ СЦЕНА НОЧНОЙ ЛАВОЧКИ И ЛУНЫ (ИЗ KHOLOD_MONTAGE)
-   ========================================================= */
-function drawPixelBenchAndMoon(ctx, w, h, t) {
-  const p = Math.max(2, Math.round(Math.min(w, h) / 145));
-  const groundY = Math.round(h * 0.74);
-
-  // Пиксельная луна с ледяным гало
-  const moonX = Math.round(w * 0.78);
-  const moonY = Math.round(h * 0.19);
-  const moonR = p * 7;
-
-  const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.3, moonX, moonY, moonR * 3.2);
-  halo.addColorStop(0, "rgba(224, 242, 254, 0.36)");
-  halo.addColorStop(0.5, "rgba(125, 211, 252, 0.12)");
-  halo.addColorStop(1, "rgba(125, 211, 252, 0)");
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(moonX, moonY, moonR * 3.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  for (let dy = -moonR; dy <= moonR; dy += p) {
-    for (let dx = -moonR; dx <= moonR; dx += p) {
-      const dist = Math.hypot(dx, dy);
-      if (dist <= moonR) {
-        const crater = (Math.abs(dx - p * 2) < p * 1.5 && Math.abs(dy + p) < p * 1.5) ||
-                       (Math.abs(dx + p * 2) < p && Math.abs(dy - p * 2) < p);
-        ctx.fillStyle = crater ? "#BAE6FD" : "#F8FAFC";
-        ctx.fillRect(moonX + dx, moonY + dy, p, p);
-      }
-    }
-  }
-
-  // Силуэты дальних деревьев / хвойников на горизонте
-  ctx.fillStyle = "#060B18";
-  const treeCount = Math.ceil(w / (p * 14));
-  for (let i = 0; i <= treeCount; i++) {
-    const tx = i * p * 14;
-    const th = p * (9 + ((i * 7) % 6));
-    ctx.fillRect(tx, groundY - th, p * 4, th);
-    ctx.fillRect(tx - p * 3, groundY - th + p * 2, p * 10, p * 5);
-    ctx.fillRect(tx - p * 2, groundY - th + p * 6, p * 8, p * 4);
-  }
-
-  // Снежный покров земли
-  ctx.fillStyle = "#0B162C";
-  ctx.fillRect(0, groundY, w, h - groundY);
-  ctx.fillStyle = "#93C5FD";
-  ctx.fillRect(0, groundY, w, p * 2);
-  ctx.fillStyle = "rgba(224, 242, 254, 0.25)";
-  for (let x = 0; x < w; x += p * 9) {
-    ctx.fillRect(x, groundY + p * 3, p * 5, p);
-  }
-
-  // Парковая скамейка по центру
-  const benchW = p * 24;
-  const benchX = Math.round(w * 0.5 - benchW / 2);
-  const benchY = groundY - p * 5;
-
-  // Ножки скамейки
-  ctx.fillStyle = "#090D16";
-  ctx.fillRect(benchX + p * 2, benchY, p * 2, p * 5);
-  ctx.fillRect(benchX + benchW - p * 4, benchY, p * 2, p * 5);
-  // Спинка
-  ctx.fillStyle = "#475569";
-  ctx.fillRect(benchX, benchY - p * 6, benchW, p * 2);
-  ctx.fillRect(benchX, benchY - p * 3, benchW, p * 2);
-  // Сиденье с лёгким инеем сверху
-  ctx.fillStyle = "#64748B";
-  ctx.fillRect(benchX - p, benchY - p, benchW + p * 2, p * 2);
-  ctx.fillStyle = "#E0F2FE";
-  ctx.fillRect(benchX - p, benchY - p, benchW + p * 2, Math.max(1, Math.floor(p * 0.6)));
-
-  // Пиксельная пара на скамейке (включается в настройках)
-  if (CFG.enableCouple) {
-    const sway = Math.round(Math.sin(t * 2.2) * (p * 0.4));
-    const px1 = benchX + p * 6;
-    const py1 = benchY - p * 7;
-
-    // Персонаж 1 (куртка / неоновый шарф)
-    ctx.fillStyle = "#1E293B";
-    ctx.fillRect(px1, py1 + p * 2, p * 4, p * 4);
-    ctx.fillStyle = "#38BDF8";
-    ctx.fillRect(px1 + p, py1 + p * 2, p * 2, p);
-    ctx.fillStyle = "#FDE68A";
-    ctx.fillRect(px1 + p, py1, p * 2, p * 2);
-
-    // Персонаж 2 (розовый акцент)
-    const px2 = benchX + p * 12 + sway;
-    const py2 = benchY - p * 7;
-    ctx.fillStyle = "#831843";
-    ctx.fillRect(px2, py2 + p * 2, p * 4, p * 4);
-    ctx.fillStyle = "#F472B6";
-    ctx.fillRect(px2 + p, py2 + p * 2, p * 2, p);
-    ctx.fillStyle = "#FDE68A";
-    ctx.fillRect(px2 + p, py2, p * 2, p * 2);
-
-    // Пульсирующее пиксельное сердечко над парой
-    const beatScale = 1 + beatPulse * 0.25;
-    const hx = Math.round(benchX + benchW * 0.5);
-    const hy = Math.round(benchY - p * 11 - Math.sin(t * 3) * p);
-    const hs = Math.max(2, Math.round(p * 0.85 * beatScale));
-    ctx.fillStyle = "#F472B6";
-    ctx.fillRect(hx - hs * 2, hy - hs, hs * 2, hs * 2);
-    ctx.fillRect(hx, hy - hs, hs * 2, hs * 2);
-    ctx.fillRect(hx - hs * 2, hy, hs * 4, hs * 2);
-    ctx.fillRect(hx - hs, hy + hs * 2, hs * 2, hs);
-  }
-}
-
-/* =========================================================
-   ОТРИСОВКА ГЛАВНОГО ЭКРАНА (ХОЛОД // ICE × ROSE)
-   ========================================================= */
-let lastHeroFrame = 0;
-
-function drawHeroFrame(now = performance.now()) {
-  if (!document.getElementById("tab-heart").classList.contains("active")) {
-    requestAnimationFrame(drawHeroFrame);
-    return;
-  }
-
-  const dt = Math.min(0.05, (now - (lastHeroFrame || now)) / 1000);
-  lastHeroFrame = now;
-
-  const t = audioEl && !audioEl.paused ? audioEl.currentTime : now / 1000;
-  updateAudioAnalysis(t, dt);
-  updateKaraoke(t);
-  updateProgressUI();
-
-  if (sceneTransition > 0) {
-    sceneTransition = Math.max(0, sceneTransition - dt * 2.2);
-  }
-
-  const sc = SCENES[sceneIndex % SCENES.length];
-
-  hctx.save();
-  const zoomScale = 1 + beatPulse * 0.032 * (CFG.shakeStrength || 0);
-  hctx.translate(heroW / 2 + shakeX, heroH / 2 + shakeY);
-  hctx.scale(zoomScale, zoomScale);
-  hctx.translate(-heroW / 2, -heroH / 2);
-
-  // 1. Фон: пользовательское фото с эффектом Кена Бёрнса или процедурная сцена
-  const photoImg = getActivePhotoImg();
-  if (photoImg) {
-    kbPanX += kbDirX * dt * 0.025;
-    kbPanY += kbDirY * dt * 0.018;
-    if (kbPanX > 0.72 || kbPanX < 0.28) kbDirX *= -1;
-    if (kbPanY > 0.72 || kbPanY < 0.28) kbDirY *= -1;
-    kbZoom = 1.06 + 0.05 * Math.sin(t * 0.45) + beatPulse * 0.02;
-
-    const imgAspect = photoImg.naturalWidth / photoImg.naturalHeight;
-    const boxAspect = heroW / heroH;
-    let drawW, drawH;
-    if (imgAspect > boxAspect) {
-      drawH = heroH * kbZoom;
-      drawW = drawH * imgAspect;
-    } else {
-      drawW = heroW * kbZoom;
-      drawH = drawW / imgAspect;
-    }
-    const ox = (heroW - drawW) * kbPanX;
-    const oy = (heroH - drawH) * kbPanY;
-    hctx.drawImage(photoImg, ox, oy, drawW, drawH);
-
-    hctx.fillStyle = "rgba(4, 6, 14, 0.42)";
-    hctx.fillRect(0, 0, heroW, heroH);
-  } else {
-    const grad = hctx.createLinearGradient(0, 0, 0, heroH);
-    grad.addColorStop(0, sc.skyTop);
-    grad.addColorStop(0.55, sc.skyMid);
-    grad.addColorStop(1, sc.skyBot);
-    hctx.fillStyle = grad;
-    hctx.fillRect(0, 0, heroW, heroH);
-
-    // Аврора / ледяные и розовые свечения
-    const aura1 = hctx.createRadialGradient(
-      heroW * (0.28 + Math.sin(t * 0.4) * 0.08),
-      heroH * 0.28,
-      10,
-      heroW * 0.3,
-      heroH * 0.3,
-      heroW * (0.52 + bassEnergy * 0.15)
-    );
-    aura1.addColorStop(0, "rgba(125, 211, 252, 0.24)");
-    aura1.addColorStop(1, "rgba(125, 211, 252, 0)");
-    hctx.fillStyle = aura1;
-    hctx.fillRect(0, 0, heroW, heroH);
-
-    const aura2 = hctx.createRadialGradient(
-      heroW * (0.72 + Math.cos(t * 0.35) * 0.08),
-      heroH * 0.36,
-      10,
-      heroW * 0.7,
-      heroH * 0.36,
-      heroW * (0.48 + midEnergy * 0.14)
-    );
-    aura2.addColorStop(0, "rgba(244, 114, 182, 0.22)");
-    aura2.addColorStop(1, "rgba(244, 114, 182, 0)");
-    hctx.fillStyle = aura2;
-    hctx.fillRect(0, 0, heroW, heroH);
-  }
-
-  // 2. Звёзды
-  for (const st of STARS) {
-    const alpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * st.sp + st.tw));
-    hctx.fillStyle = st.pink
-      ? `rgba(244, 114, 182, ${alpha.toFixed(2)})`
-      : `rgba(224, 242, 254, ${alpha.toFixed(2)})`;
-    hctx.fillRect(st.x * heroW, st.y * heroH, st.r, st.r);
-  }
-
-  // 3. Пиксельная лавочка, луна и пара
-  drawPixelBenchAndMoon(hctx, heroW, heroH, t);
-
-  // 4. Спектр частот в нижней части сцены
-  const bars = 36;
-  const barAreaW = Math.min(heroW * 0.86, 460);
-  const startX = (heroW - barAreaW) / 2;
-  const baseY = heroH - 58;
-  const slotW = barAreaW / bars;
-  for (let i = 0; i < bars; i++) {
-    let amp = 0.08;
-    if (analyser && freqData && isPlaying) {
-      const binIdx = Math.min(freqData.length - 1, Math.floor((i / bars) * 90));
-      amp = freqData[binIdx] / 255;
-    } else if (isPlaying) {
-      const wave = 0.5 + 0.5 * Math.sin(t * 6.5 + i * 0.42);
-      amp = (0.18 + wave * 0.55) * (0.65 + bassEnergy * 0.6);
-    } else {
-      amp = 0.06 + 0.04 * Math.sin(t * 2 + i * 0.3);
-    }
-    const bh = Math.max(3, amp * (42 + beatPulse * 14));
-    hctx.fillStyle = i % 2 === 0 ? "rgba(125, 211, 252, 0.52)" : "rgba(244, 114, 182, 0.58)";
-    hctx.fillRect(startX + i * slotW + 1, baseY - bh, Math.max(2, slotW - 3), bh);
-  }
-
-  // 5. Снег и лепестки
-  if (CFG.enableSnow) {
-    for (const pt of PARTICLES) {
-      const fallSpeed = effectMode === 1 ? 0.07 : 0.12;
-      pt.y += (pt.vy + fallSpeed * (0.6 + bassEnergy)) * dt;
-      pt.x += (pt.vx + Math.sin(t * 1.6 + pt.phase) * 0.035) * dt;
-      if (pt.y > 1.05) {
-        pt.y = -0.05;
-        pt.x = Math.random();
-      }
-      if (pt.x > 1.05) pt.x = -0.05;
-      if (pt.x < -0.05) pt.x = 1.05;
-
-      const px = pt.x * heroW;
-      const py = pt.y * heroH;
-      if (effectMode === 1 || pt.type === "petal") {
-        hctx.fillStyle = "rgba(244, 114, 182, 0.72)";
-        hctx.beginPath();
-        hctx.ellipse(px, py, pt.size * 0.85, pt.size * 0.45, t + pt.phase, 0, Math.PI * 2);
-        hctx.fill();
-      } else {
-        hctx.fillStyle = effectMode === 2
-          ? "rgba(125, 211, 252, 0.85)"
-          : "rgba(248, 250, 252, 0.82)";
-        hctx.fillRect(px, py, pt.size * 0.75, pt.size * 0.75);
-      }
-    }
-  }
-
-  // 6. Шоквейвы и салюты
-  for (let i = SHOCKWAVES.length - 1; i >= 0; i--) {
-    const sw = SHOCKWAVES[i];
-    sw.r += dt * 140;
-    sw.alpha -= dt * 1.6;
-    if (sw.alpha <= 0 || sw.r >= sw.maxR) {
-      SHOCKWAVES.splice(i, 1);
-      continue;
-    }
-    hctx.save();
-    hctx.strokeStyle = sw.color;
-    hctx.globalAlpha = Math.max(0, sw.alpha);
-    hctx.lineWidth = 2;
-    hctx.beginPath();
-    hctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
-    hctx.stroke();
-    hctx.restore();
-  }
-
-  for (let i = FIREWORKS.length - 1; i >= 0; i--) {
-    const fw = FIREWORKS[i];
-    fw.x += fw.vx;
-    fw.y += fw.vy;
-    fw.vy += 0.05;
-    fw.life -= fw.decay;
-    if (fw.life <= 0) {
-      FIREWORKS.splice(i, 1);
-      continue;
-    }
-    hctx.save();
-    hctx.globalAlpha = Math.max(0, fw.life);
-    hctx.fillStyle = fw.color;
-    hctx.shadowColor = fw.color;
-    hctx.shadowBlur = 8;
-    hctx.fillRect(fw.x, fw.y, 3.5, 3.5);
-    hctx.restore();
-  }
-
-  // 7. Летающие сердечки
-  for (let i = HEARTS.length - 1; i >= 0; i--) {
-    const hr = HEARTS[i];
-    hr.x += hr.vx + Math.sin(t * 3 + i) * 0.4;
-    hr.y += hr.vy;
-    hr.rot += hr.vRot;
-    hr.alpha -= 0.011;
-    if (hr.alpha <= 0 || hr.y < -30) {
-      HEARTS.splice(i, 1);
-      continue;
-    }
-    drawHeartShape(hctx, hr.x, hr.y, hr.size, hr.rot, hr.alpha, hr.color);
-  }
-
-  // 8. Холод-розовый цветовой фильтр
-  if (CFG.enableFilter) {
-    const tint = hctx.createLinearGradient(0, 0, heroW, heroH);
-    tint.addColorStop(0, "rgba(125, 211, 252, 0.09)");
-    tint.addColorStop(0.5, "rgba(129, 140, 248, 0.05)");
-    tint.addColorStop(1, "rgba(236, 72, 153, 0.11)");
-    hctx.fillStyle = tint;
-    hctx.fillRect(0, 0, heroW, heroH);
-  }
-
-  // 9. Переход сцен и RGB-глитч на сильном басе
-  if (sceneTransition > 0) {
-    if (transitionKind === "flash") {
-      hctx.fillStyle = `rgba(224, 242, 254, ${(sceneTransition * 0.55).toFixed(2)})`;
-      hctx.fillRect(0, 0, heroW, heroH);
-    } else if (transitionKind === "glitch") {
-      for (let k = 0; k < 6; k++) {
-        const sy = Math.random() * heroH;
-        const sh = 4 + Math.random() * 14;
-        const shift = (Math.random() - 0.5) * 28 * sceneTransition;
-        hctx.fillStyle = k % 2 === 0 ? "rgba(125,211,252,0.28)" : "rgba(236,72,153,0.28)";
-        hctx.fillRect(shift, sy, heroW, sh);
-      }
-    }
-  }
-
-  if (rgbGlitchIntensity > 0.15) {
-    hctx.fillStyle = `rgba(236, 72, 153, ${Math.min(0.16, rgbGlitchIntensity * 0.08).toFixed(3)})`;
-    hctx.fillRect(4 * rgbGlitchIntensity, 0, heroW, heroH);
-    hctx.fillStyle = `rgba(125, 211, 252, ${Math.min(0.16, rgbGlitchIntensity * 0.08).toFixed(3)})`;
-    hctx.fillRect(-4 * rgbGlitchIntensity, 0, heroW, heroH);
-  }
-
-  hctx.restore();
-  requestAnimationFrame(drawHeroFrame);
-}
-
-/* =========================================================
-   СИНХРОНИЗАЦИЯ ТЕКСТА ПЕСНИ И КИНЕТИЧЕСКИЕ АНИМАЦИИ
-   ========================================================= */
-function getLineAnimationClass() {
-  const mode = CFG.lineAnimStyle || "auto";
-  if (mode !== "auto") return `anim-${mode}`;
-  const list = ["anim-glitch", "anim-frost", "anim-neon", "cascade"];
-  const picked = list[lineAnimCursor % list.length];
-  lineAnimCursor++;
-  return picked;
-}
-
-function renderLyricLine(text, nextText, isInitial = false) {
-  lyricCurrEl.className = "lyric-line curr";
-  lyricCurrEl.innerHTML = "";
-
-  const anim = isInitial ? "anim-frost" : getLineAnimationClass();
-  if (anim === "cascade") {
-    const words = text.split(/\s+/).filter(Boolean);
-    words.forEach((w, idx) => {
-      const span = document.createElement("span");
-      span.className = "lyric-word";
-      span.textContent = w + (idx < words.length - 1 ? " " : "");
-      span.style.animationDelay = `${Math.min(0.32, idx * 0.055)}s`;
-      lyricCurrEl.appendChild(span);
-    });
-  } else {
-    lyricCurrEl.textContent = text;
-    void lyricCurrEl.offsetWidth;
-    lyricCurrEl.classList.add(anim);
-  }
-
-  lyricNextEl.textContent = nextText || "";
-}
-
-function updateKaraoke(t) {
-  const lyrics = Array.isArray(CFG.lyrics) && CFG.lyrics.length ? CFG.lyrics : DEFAULT_CONFIG.lyrics;
-  let activeIdx = 0;
-  for (let i = 0; i < lyrics.length; i++) {
-    if (t >= lyrics[i].t) activeIdx = i;
-    else break;
-  }
-  if (activeIdx !== lastLyricIdx) {
-    lastLyricIdx = activeIdx;
-    const curr = lyrics[activeIdx];
-    const next = lyrics[activeIdx + 1];
-    renderLyricLine(curr ? curr.text : "", next ? next.text : "", false);
-  }
-
-  const lyScale = 1 + beatPulse * 0.06 * (CFG.shakeStrength || 0);
-  const lyShift = Math.sin(t * 2.4) * 3;
-  lyricWrapEl.style.transform = `translateY(${lyShift.toFixed(1)}px) scale(${lyScale.toFixed(3)})`;
-}
-
-function fmtTime(sec) {
-  if (!isFinite(sec) || sec < 0) sec = 0;
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-function updateProgressUI() {
-  const dur = audioEl && isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : 39;
-  const cur = audioEl && !audioEl.paused ? audioEl.currentTime : ((performance.now() / 1000) % dur);
-  timeCurEl.textContent = fmtTime(isPlaying ? cur : (audioEl.currentTime || 0));
-  timeDurEl.textContent = fmtTime(dur);
-  const ratio = Math.min(1, Math.max(0, (isPlaying ? cur : (audioEl.currentTime || 0)) / dur));
-  progressFill.style.width = `${(ratio * 100).toFixed(1)}%`;
-}
-
-progressTrack.addEventListener("click", (e) => {
-  const rect = progressTrack.getBoundingClientRect();
-  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-  const dur = audioEl && isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : 39;
-  if (audioEl) {
-    audioEl.currentTime = ratio * dur;
-  }
-  lastLyricIdx = -1;
-  updateProgressUI();
+document.getElementById('btn-reset-2048').addEventListener('click', () => {
+  reset2048();
 });
 
-async function togglePlay() {
-  setupWebAudio();
-  if (!isPlaying) {
-    isPlaying = true;
-    btnPlay.textContent = "❚❚";
-    discBadgeEl.classList.add("spinning");
-    if (audioEl && audioEl.src) {
-      try {
-        await audioEl.play();
-      } catch {
-        // Если локальный mp3 не найден — визуал и тайминги всё равно работают
-      }
+resize2048();
+reset2048();
+requestAnimationFrame(loop2048);
+
+// === РЕДАКТОР (4 ТАПА ПО ЗАГОЛОВКУ ИЛИ КНОПКЕ) ===
+function openEditorModal() {
+  document.getElementById('admin-modal').classList.remove('hidden');
+  document.getElementById('admin-pin').focus();
+}
+
+let titleTaps = 0, titleTimer = null;
+const heroTitleEl = document.getElementById('hero-title');
+if (heroTitleEl) {
+  heroTitleEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    titleTaps++;
+    clearTimeout(titleTimer);
+    titleTimer = setTimeout(() => { titleTaps = 0; }, 1400);
+    if (titleTaps >= 4) {
+      titleTaps = 0;
+      openEditorModal();
     }
-    resetUiAutoFade();
-  } else {
-    isPlaying = false;
-    btnPlay.textContent = "▶";
-    discBadgeEl.classList.remove("spinning");
-    if (audioEl) audioEl.pause();
-    heroTopEl.classList.remove("faded");
-    heroPlayerBarEl.classList.remove("faded");
-  }
-}
-
-function resetUiAutoFade() {
-  clearTimeout(uiFadeTimer);
-  heroTopEl.classList.remove("faded");
-  heroPlayerBarEl.classList.remove("faded");
-  if (isPlaying) {
-    uiFadeTimer = setTimeout(() => {
-      if (isPlaying) {
-        heroTopEl.classList.add("faded");
-        heroPlayerBarEl.classList.add("faded");
-      }
-    }, 3600);
-  }
-}
-
-btnPlay.addEventListener("click", togglePlay);
-
-btnEffect.addEventListener("click", () => {
-  effectMode = (effectMode + 1) % 3;
-  const icons = ["❄️", "🌸", "✨"];
-  btnEffect.textContent = icons[effectMode];
-  spawnHeart(heroW * 0.5, heroH * 0.45, 5);
-  resetUiAutoFade();
-});
-
-btnSceneFx.addEventListener("click", () => {
-  if (CFG.photos.length > 1) {
-    CFG.photoIndex = (CFG.photoIndex + 1) % CFG.photos.length;
-    saveConfig();
-  } else {
-    sceneIndex = (sceneIndex + 1) % SCENES.length;
-  }
-  transitionKind = CFG.transitionStyle === "auto"
-    ? ["glitch", "zoom", "flash"][sceneIndex % 3]
-    : CFG.transitionStyle;
-  sceneTransition = 1;
-  applyConfigToUI();
-  spawnFirework(heroW * 0.5, heroH * 0.3, "#7DD3FC");
-  resetUiAutoFade();
-});
-
-btnBurstFx.addEventListener("click", () => {
-  spawnHeart(heroW * 0.5, heroH * 0.5, 9);
-  spawnFirework(heroW * 0.35, heroH * 0.28, "#F472B6");
-  spawnFirework(heroW * 0.65, heroH * 0.28, "#7DD3FC");
-  lyricCurrEl.classList.remove("anim-quick-glitch");
-  void lyricCurrEl.offsetWidth;
-  lyricCurrEl.classList.add("anim-quick-glitch");
-  resetUiAutoFade();
-});
-
-heroCanvas.addEventListener("pointerdown", (e) => {
-  const rect = heroCanvas.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
-  spawnHeart(x, y, 4);
-  if (Math.random() < 0.35) spawnFirework(x, y - 20, "#F472B6");
-  resetUiAutoFade();
-});
-
-/* =========================================================
-   СКРЫТЫЙ РЕДАКТОР (4 ТАПА ПО ЗАГОЛОВКУ, PIN 1234)
-   ========================================================= */
-let titleTaps = 0;
-let tapTimer = null;
-
-const adminModal = document.getElementById("admin-modal");
-const adminClose = document.getElementById("admin-close");
-const adminLock = document.getElementById("admin-lock");
-const adminPanel = document.getElementById("admin-panel");
-const adminPin = document.getElementById("admin-pin");
-const adminUnlock = document.getElementById("admin-unlock");
-
-const admTitle = document.getElementById("adm-title");
-const admPhoto = document.getElementById("adm-photo");
-const admLineAnim = document.getElementById("adm-line-anim");
-const admTransStyle = document.getElementById("adm-trans-style");
-const admToggleSnow = document.getElementById("adm-toggle-snow");
-const admToggleFilter = document.getElementById("adm-toggle-filter");
-const admToggleHearts = document.getElementById("adm-toggle-hearts");
-const admToggleFireworks = document.getElementById("adm-toggle-fireworks");
-const admToggleCouple = document.getElementById("adm-toggle-couple");
-const admShake = document.getElementById("adm-shake");
-const admShakeVal = document.getElementById("adm-shake-val");
-const admBeatSens = document.getElementById("adm-beat-sens");
-const admBeatVal = document.getElementById("adm-beat-val");
-const admAudio = document.getElementById("adm-audio");
-const admWhisperKey = document.getElementById("adm-whisper-key");
-const admAutoTranscribe = document.getElementById("adm-auto-transcribe");
-const admAutoBeat = document.getElementById("adm-auto-beat");
-const admSyncStatus = document.getElementById("adm-sync-status");
-const admLyrics = document.getElementById("adm-lyrics");
-const admRemoteUrl = document.getElementById("adm-remote-url");
-const admOsAppId = document.getElementById("adm-os-appid");
-const admOsKey = document.getElementById("adm-os-key");
-const admEnablePush = document.getElementById("adm-enable-push");
-const admPushText = document.getElementById("adm-push-text");
-const admSendPush = document.getElementById("adm-send-push");
-const admSave = document.getElementById("adm-save");
-const admExportJson = document.getElementById("adm-export-json");
-
-let uploadedAudioFile = null;
-
-function openAdminModal() {
-  adminModal.classList.remove("hidden");
-  adminLock.classList.remove("hidden");
-  adminPanel.classList.add("hidden");
-  adminPin.value = "";
-  setTimeout(() => adminPin.focus(), 80);
-}
-
-heroTitleEl.addEventListener("click", () => {
-  titleTaps++;
-  clearTimeout(tapTimer);
-  tapTimer = setTimeout(() => { titleTaps = 0; }, 900);
-  if (titleTaps >= 4) {
-    titleTaps = 0;
-    openAdminModal();
-  }
-});
-
-adminClose.addEventListener("click", () => adminModal.classList.add("hidden"));
-
-function fillAdminForm() {
-  admTitle.value = CFG.title || DEFAULT_CONFIG.title;
-  admLineAnim.value = CFG.lineAnimStyle || "auto";
-  admTransStyle.value = CFG.transitionStyle || "auto";
-  admToggleSnow.checked = CFG.enableSnow !== false;
-  admToggleFilter.checked = CFG.enableFilter !== false;
-  admToggleHearts.checked = CFG.enableHearts !== false;
-  admToggleFireworks.checked = CFG.enableFireworks !== false;
-  admToggleCouple.checked = CFG.enableCouple !== false;
-
-  const shPct = Math.round((CFG.shakeStrength ?? 0.85) * 100);
-  admShake.value = shPct;
-  admShakeVal.textContent = shPct + "%";
-
-  const btPct = Math.round((CFG.beatSensitivity ?? 0.6) * 100);
-  admBeatSens.value = btPct;
-  admBeatVal.textContent = btPct + "%";
-
-  admLyrics.value = (CFG.lyrics || [])
-    .map((item) => `[${Number(item.t || 0).toFixed(2)}] ${item.text}`)
-    .join("
-");
-
-  admRemoteUrl.value = CFG.remoteConfigUrl || "";
-  admOsAppId.value = CFG.oneSignalAppId || "";
-  admOsKey.value = CFG.oneSignalRestKey || "";
-}
-
-adminUnlock.addEventListener("click", () => {
-  if (adminPin.value.trim() === (CFG.pin || "1234")) {
-    adminLock.classList.add("hidden");
-    adminPanel.classList.remove("hidden");
-    fillAdminForm();
-  } else {
-    alert("Неверный PIN");
-  }
-});
-
-admShake.addEventListener("input", () => {
-  admShakeVal.textContent = admShake.value + "%";
-});
-admBeatSens.addEventListener("input", () => {
-  admBeatVal.textContent = admBeatSens.value + "%";
-});
-
-admPhoto.addEventListener("change", (e) => {
-  const files = Array.from(e.target.files || []);
-  if (!files.length) return;
-  const loaded = [];
-  let done = 0;
-  files.forEach((file) => {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      loaded.push(ev.target.result);
-      done++;
-      if (done === files.length) {
-        CFG.photos = loaded;
-        CFG.photoIndex = 0;
-        CFG.photoDataUrl = loaded[0];
-        saveConfig();
-        applyConfigToUI();
-        admSyncStatus.textContent = `Загружено фото (${loaded.length}) — предпросмотр активен`;
-      }
-    };
-    reader.readAsDataURL(file);
   });
+}
+
+const btnEditorOpen = document.getElementById('btn-editor-open');
+if (btnEditorOpen) {
+  btnEditorOpen.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openEditorModal();
+  });
+}
+
+document.getElementById('admin-close').addEventListener('click', () => {
+  document.getElementById('admin-modal').classList.add('hidden');
 });
 
-admAudio.addEventListener("change", (e) => {
-  const file = e.target.files && e.target.files[0];
+function populateEditorFields() {
+  document.getElementById('adm-title').value = appConfig.title || '';
+  document.getElementById('adm-subtitle').value = appConfig.subtitle || '';
+  document.getElementById('adm-badge-text').value = getDefaultBadgeText(appConfig);
+  document.getElementById('adm-bpm').value = appConfig.bpm || 159;
+  document.getElementById('adm-effect').value = appConfig.effect || 'snow';
+  document.getElementById('adm-remote-url').value = appConfig.remoteConfigUrl || '';
+  document.getElementById('adm-os-appid').value = appConfig.oneSignalAppId || '';
+  document.getElementById('adm-os-key').value = appConfig.oneSignalRestKey || '';
+  document.getElementById('adm-whisper-key').value = appConfig.whisperApiKey || '';
+  document.getElementById('adm-push-text').value = appConfig.customBanner || '';
+
+  const lyricsArr = appConfig.lyrics || [];
+  document.getElementById('adm-song-plain').value = lyricsArr.map((l) => l.text).join('
+');
+  document.getElementById('adm-lyrics').value = lyricsArr.map((l) => `[${l.time}] ${l.text}`).join('
+');
+}
+
+document.getElementById('admin-unlock').addEventListener('click', () => {
+  if (document.getElementById('admin-pin').value === '1234') {
+    document.getElementById('admin-lock').classList.add('hidden');
+    document.getElementById('admin-panel').classList.remove('hidden');
+    populateEditorFields();
+  } else {
+    alert('Неверный PIN');
+  }
+});
+
+document.getElementById('adm-photo').addEventListener('change', (e) => {
+  const file = e.target.files[0];
   if (!file) return;
-  uploadedAudioFile = file;
-  const url = URL.createObjectURL(file);
-  audioEl.src = url;
-  setupWebAudio();
-  admSyncStatus.textContent = `Трек "${file.name}" загружен. Нажми «Распознать текст + тайминги» или «Тайминги по фразам».`;
+  const reader = new FileReader();
+  reader.onload = () => {
+    localStorage.setItem('love_custom_bg', reader.result);
+    loadCustomImage(reader.result);
+  };
+  reader.readAsDataURL(file);
 });
 
-function parseLyricsInput(rawText) {
-  const lines = rawText.split(/?
-/).map((l) => l.trim()).filter(Boolean);
-  const parsed = [];
-  lines.forEach((line, idx) => {
-    const mmss = line.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.+)$/);
-    const sec = line.match(/^\[?(\d+(?:\.\d+)?)\]?\s*[-—|]?\s*(.+)$/);
-    if (mmss) {
-      const t = Number(mmss[1]) * 60 + Number(mmss[2]);
-      parsed.push({ t: Number(t.toFixed(2)), text: mmss[3].trim() });
-    } else if (sec && line.startsWith("[")) {
-      parsed.push({ t: Number(Number(sec[1]).toFixed(2)), text: sec[2].trim() });
-    } else {
-      parsed.push({ t: Number((idx * 2.6).toFixed(2)), text: line });
-    }
-  });
-  return parsed.length ? parsed : DEFAULT_CONFIG.lyrics;
+function setSyncStatus(msg, isError = false) {
+  const el = document.getElementById('adm-sync-status');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = isError ? '#fca5a5' : '#86efac';
 }
 
-admAutoBeat.addEventListener("click", () => {
-  const rawLines = admLyrics.value
-    .split(/?
-/)
-    .map((l) => l.replace(/^\[[^\]]+\]\s*/, "").trim())
+async function ensureDecodedAudio(file) {
+  if (decodedAudioBuffer && decodedAudioBuffer._sourceFile === file) {
+    return decodedAudioBuffer;
+  }
+  const arrayBuf = await file.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  const audioBuf = await ctx.decodeAudioData(arrayBuf);
+  audioBuf._sourceFile = file;
+  decodedAudioBuffer = audioBuf;
+  await ctx.close().catch(() => {});
+  return audioBuf;
+}
+
+async function detectVocalPhrasesFromFile(file, desiredCount = 0) {
+  const audioBuf = await ensureDecodedAudio(file);
+  const data = audioBuf.getChannelData(0);
+  const sr = audioBuf.sampleRate;
+  const duration = audioBuf.duration || (data.length / sr);
+  const stepSec = 0.1;
+  const winSize = Math.max(1, Math.floor(sr * stepSec));
+  const energies = [];
+
+  for (let i = 0; i < data.length; i += winSize) {
+    let sum = 0;
+    const end = Math.min(i + winSize, data.length);
+    for (let j = i; j < end; j++) sum += data[j] * data[j];
+    energies.push(Math.sqrt(sum / (end - i)));
+  }
+
+  const sorted = [...energies].sort((a, b) => a - b);
+  const noiseFloor = sorted[Math.floor(sorted.length * 0.35)] || 0.005;
+  const peak = sorted[Math.floor(sorted.length * 0.96)] || noiseFloor * 3;
+  const threshold = Math.max(noiseFloor * 1.45, noiseFloor + (peak - noiseFloor) * 0.22);
+
+  const starts = [];
+  let inPhrase = false;
+  let lastStart = -10;
+  const minGap = desiredCount > 1 ? Math.max(1.2, Math.min(3.5, (duration * 0.85) / desiredCount)) : 2.0;
+
+  for (let i = 0; i < energies.length; i++) {
+    const t = Number((i * stepSec).toFixed(2));
+    if (energies[i] > threshold && !inPhrase) {
+      if (t - lastStart >= minGap) {
+        starts.push(t);
+        lastStart = t;
+      }
+      inPhrase = true;
+    } else if (energies[i] < threshold * 0.65) {
+      inPhrase = false;
+    }
+  }
+
+  if (!starts.length) starts.push(0);
+
+  if (desiredCount > 0 && starts.length < desiredCount) {
+    const last = starts[starts.length - 1];
+    const rem = Math.max(1.8, (duration - last) / (desiredCount - starts.length + 1));
+    while (starts.length < desiredCount) {
+      const nextT = Number((starts[starts.length - 1] + rem).toFixed(2));
+      starts.push(Math.min(Math.max(0, duration - 0.5), nextT));
+    }
+  }
+
+  return starts;
+}
+
+function getRawSongLines() {
+  const plainBox = document.getElementById('adm-song-plain');
+  const lyricsBox = document.getElementById('adm-lyrics');
+  const sourceText = (plainBox && plainBox.value.trim()) ? plainBox.value : (lyricsBox ? lyricsBox.value : '');
+  return sourceText
+    .split('
+')
+    .map((l) => l.replace(/^\[\d+(?:\.\d+)?\]\s*/, '').trim())
     .filter(Boolean);
-  if (!rawLines.length) return;
-  const dur = isFinite(audioEl.duration) && audioEl.duration > 5 ? audioEl.duration : Math.max(30, rawLines.length * 2.6);
-  const step = dur / rawLines.length;
-  const synced = rawLines.map((text, i) => ({
-    t: Number((i * step).toFixed(2)),
-    text
-  }));
-  CFG.lyrics = synced;
-  admLyrics.value = synced.map((x) => `[${x.t.toFixed(2)}] ${x.text}`).join("
-");
-  saveConfig();
-  lastLyricIdx = -1;
-  admSyncStatus.textContent = `Распределено ${synced.length} строк по длительности ${dur.toFixed(1)}с.`;
-});
+}
 
-admAutoTranscribe.addEventListener("click", async () => {
-  const key = admWhisperKey.value.trim();
-  if (!uploadedAudioFile) {
-    admSyncStatus.textContent = "Сначала выбери .mp3 файл выше.";
+async function autoTimeLines(fileOrNull) {
+  const plainBox = document.getElementById('adm-song-plain');
+  const lyricsBox = document.getElementById('adm-lyrics');
+  const rawLines = getRawSongLines();
+
+  if (plainBox && !plainBox.value.trim() && rawLines.length) {
+    plainBox.value = rawLines.join('
+');
+  }
+
+  let starts = [];
+  if (fileOrNull) {
+    starts = await detectVocalPhrasesFromFile(fileOrNull, rawLines.length);
+  } else {
+    const bpm = Number(document.getElementById('adm-bpm').value || appConfig.bpm || 159);
+    const barSec = (60 / bpm) * 8; // каждые 2 такта по 4/4
+    const count = Math.max(rawLines.length, 1);
+    for (let i = 0; i < count; i++) {
+      starts.push(Number((i * barSec).toFixed(2)));
+    }
+  }
+
+  if (!rawLines.length) {
+    lyricsBox.value = starts.map((t, idx) => `[${t.toFixed(2)}] Строка ${idx + 1}`).join('
+');
+    setSyncStatus(`⚡ Найдено ${starts.length} точек вступления. Впиши текст в поле выше!`);
     return;
   }
-  if (!key) {
-    admAutoBeat.click();
-    admSyncStatus.textContent += " (Без ключа API выполнена раскладка по темпу трека).";
-    return;
-  }
-  admSyncStatus.textContent = "Отправка аудио на распознавание...";
-  try {
+
+  const aligned = rawLines.map((line, i) => {
+    const t = starts[i] !== undefined ? starts[i] : Number((starts[starts.length - 1] + (i - starts.length + 1) * 3.0).toFixed(2));
+    return `[${t.toFixed(2)}] ${line}`;
+  });
+
+  lyricsBox.value = aligned.join('
+');
+  setSyncStatus(`⚡ Авто-тайминги проставлены для ${aligned.length} строк! Нажми «Сохранить и применить».`);
+}
+
+async function transcribeAudioFile(file) {
+  const apiKey = (document.getElementById('adm-whisper-key').value || appConfig.whisperApiKey || '').trim();
+  const lyricsBox = document.getElementById('adm-lyrics');
+  const plainBox = document.getElementById('adm-song-plain');
+
+  if (apiKey) {
+    setSyncStatus('⏳ Распознаю слова и тайминги через Whisper...');
+    const isGroq = apiKey.startsWith('gsk_');
+    const url = isGroq
+      ? 'https://api.groq.com/openai/v1/audio/transcriptions'
+      : 'https://api.openai.com/v1/audio/transcriptions';
+
     const fd = new FormData();
-    fd.append("file", uploadedAudioFile);
-    fd.append("model", key.startsWith("gsk_") ? "whisper-large-v3-turbo" : "whisper-1");
-    fd.append("response_format", "verbose_json");
+    fd.append('file', file);
+    fd.append('model', isGroq ? 'whisper-large-v3' : 'whisper-1');
+    fd.append('response_format', 'verbose_json');
+    fd.append('language', 'ru');
 
-    const endpoint = key.startsWith("gsk_")
-      ? "https://api.groq.com/openai/v1/audio/transcriptions"
-      : "https://api.openai.com/v1/audio/transcriptions";
-
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}` },
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}` },
       body: fd
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const segs = Array.isArray(data.segments) && data.segments.length
-      ? data.segments.map((s) => ({ t: Number(Number(s.start || 0).toFixed(2)), text: String(s.text || "").trim() })).filter((x) => x.text)
-      : [{ t: 0, text: String(data.text || "").trim() }];
 
-    CFG.lyrics = segs;
-    admLyrics.value = segs.map((x) => `[${x.t.toFixed(2)}] ${x.text}`).join("
-");
-    saveConfig();
-    lastLyricIdx = -1;
-    admSyncStatus.textContent = `Распознано сегментов: ${segs.length}.`;
+    if (!res.ok) throw new Error('Ошибка API: ' + res.status);
+    const json = await res.json();
+    const segments = json.segments || [];
+    if (!segments.length && json.text) {
+      const clean = json.text.trim();
+      lyricsBox.value = `[0.00] ${clean}`;
+      if (plainBox) plainBox.value = clean;
+    } else {
+      const timed = segments.map((s) => `[${Number(s.start).toFixed(2)}] ${s.text.trim()}`);
+      lyricsBox.value = timed.join('
+');
+      if (plainBox) plainBox.value = segments.map((s) => s.text.trim()).join('
+');
+    }
+    setSyncStatus(`✅ Готово! Распознано строк: ${segments.length || 1}. Нажми «Сохранить и применить».`);
+    return;
+  }
+
+  await autoTimeLines(file);
+}
+
+document.getElementById('adm-audio').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  uploadedAudioFile = file;
+  decodedAudioBuffer = null;
+  audioEl.src = URL.createObjectURL(file);
+  hasRealAudio = true;
+
+  try {
+    await transcribeAudioFile(file);
   } catch (err) {
-    admSyncStatus.textContent = `Ошибка распознавания (${err.message}). Используй «Тайминги по фразам».`;
+    setSyncStatus('Ошибка распознавания: ' + err.message, true);
   }
 });
 
-admSave.addEventListener("click", () => {
-  CFG.title = admTitle.value.trim() || DEFAULT_CONFIG.title;
-  CFG.lineAnimStyle = admLineAnim.value;
-  CFG.transitionStyle = admTransStyle.value;
-  CFG.enableSnow = admToggleSnow.checked;
-  CFG.enableFilter = admToggleFilter.checked;
-  CFG.enableHearts = admToggleHearts.checked;
-  CFG.enableFireworks = admToggleFireworks.checked;
-  CFG.enableCouple = admToggleCouple.checked;
-  CFG.shakeStrength = Number(admShake.value) / 100;
-  CFG.beatSensitivity = Number(admBeatSens.value) / 100;
-  CFG.lyrics = parseLyricsInput(admLyrics.value);
-  CFG.remoteConfigUrl = admRemoteUrl.value.trim();
-  CFG.oneSignalAppId = admOsAppId.value.trim();
-  CFG.oneSignalRestKey = admOsKey.value.trim();
-
-  saveConfig();
-  applyConfigToUI();
-  lastLyricIdx = -1;
-  adminModal.classList.add("hidden");
+document.getElementById('adm-auto-transcribe').addEventListener('click', async () => {
+  if (!uploadedAudioFile) {
+    setSyncStatus('Сначала выбери .mp3 файл выше!', true);
+    return;
+  }
+  try {
+    await transcribeAudioFile(uploadedAudioFile);
+  } catch (err) {
+    setSyncStatus('Ошибка: ' + err.message, true);
+  }
 });
 
-admExportJson.addEventListener("click", () => {
-  const payload = {
-    title: CFG.title,
-    lineAnimStyle: CFG.lineAnimStyle,
-    transitionStyle: CFG.transitionStyle,
-    enableSnow: CFG.enableSnow,
-    enableFilter: CFG.enableFilter,
-    enableHearts: CFG.enableHearts,
-    enableFireworks: CFG.enableFireworks,
-    enableCouple: CFG.enableCouple,
-    shakeStrength: CFG.shakeStrength,
-    beatSensitivity: CFG.beatSensitivity,
-    lyrics: CFG.lyrics,
-    feature: CFG.feature || null
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
+document.getElementById('adm-auto-beat').addEventListener('click', async () => {
+  try {
+    await autoTimeLines(uploadedAudioFile);
+  } catch (err) {
+    setSyncStatus('Ошибка анализа аудио: ' + err.message, true);
+  }
+});
+
+document.getElementById('adm-apply-plain-text').addEventListener('click', async () => {
+  try {
+    await autoTimeLines(uploadedAudioFile);
+  } catch (err) {
+    setSyncStatus('Ошибка таймингов: ' + err.message, true);
+  }
+});
+
+document.getElementById('adm-enable-push').addEventListener('click', () => {
+  const appId = document.getElementById('adm-os-appid').value.trim() || appConfig.oneSignalAppId;
+  if (!appId) {
+    alert('Сначала вставь OneSignal App ID!');
+    return;
+  }
+  appConfig.oneSignalAppId = appId;
+  localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+  initOneSignal(appId);
+  if (window.OneSignalDeferred) {
+    window.OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.Notifications.requestPermission();
+      await OneSignal.User.PushSubscription.optIn();
+      alert('Подписка на системные Push активирована!');
+    });
+  }
+});
+
+function saveEditorConfig() {
+  const bpmVal = Number(document.getElementById('adm-bpm').value) || 159;
+  appConfig.title = document.getElementById('adm-title').value.trim() || appConfig.title;
+  appConfig.subtitle = document.getElementById('adm-subtitle').value.trim() || appConfig.subtitle;
+  appConfig.bpm = bpmVal;
+  const rawBadge = document.getElementById('adm-badge-text').value.trim();
+  appConfig.badgeText = rawBadge || `BASS · ${bpmVal} BPM`;
+  appConfig.effect = document.getElementById('adm-effect').value || 'snow';
+  appConfig.remoteConfigUrl = document.getElementById('adm-remote-url').value.trim();
+  appConfig.oneSignalAppId = document.getElementById('adm-os-appid').value.trim();
+  appConfig.oneSignalRestKey = document.getElementById('adm-os-key').value.trim();
+  appConfig.whisperApiKey = document.getElementById('adm-whisper-key').value.trim();
+
+  const pushMsg = document.getElementById('adm-push-text').value.trim();
+  if (pushMsg) {
+    appConfig.customBanner = pushMsg;
+  }
+
+  const lyricsBoxVal = document.getElementById('adm-lyrics').value;
+  const plainBoxVal = document.getElementById('adm-song-plain').value;
+  const rawLines = lyricsBoxVal.split('
+').filter((l) => l.trim().length > 0);
+  const parsed = [];
+
+  rawLines.forEach((line, i) => {
+    const m = line.match(/^\[(\d+(?:\.\d+)?)\]\s*(.+)$/);
+    if (m) {
+      parsed.push({ time: Number(m[1]), text: m[2].trim(), mode: KINETIC_MODES[i % KINETIC_MODES.length] });
+    } else if (line.trim()) {
+      const estTime = Number((i * ((60 / bpmVal) * 8)).toFixed(2));
+      parsed.push({ time: estTime, text: line.trim(), mode: KINETIC_MODES[i % KINETIC_MODES.length] });
+    }
+  });
+
+  if (!parsed.length && plainBoxVal.trim()) {
+    const pLines = plainBoxVal.split('
+').map((s) => s.trim()).filter(Boolean);
+    pLines.forEach((txt, i) => {
+      parsed.push({
+        time: Number((i * ((60 / bpmVal) * 8)).toFixed(2)),
+        text: txt,
+        mode: KINETIC_MODES[i % KINETIC_MODES.length]
+      });
+    });
+  }
+
+  if (parsed.length) {
+    appConfig.lyrics = parsed;
+    lastLyricIdx = -1;
+    document.getElementById('adm-lyrics').value = parsed.map((l) => `[${l.time}] ${l.text}`).join('
+');
+    document.getElementById('adm-song-plain').value = parsed.map((l) => l.text).join('
+');
+  }
+
+  appConfig.version = Number(appConfig.version || 2) + 1;
+  localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+  applyRemoteFeatures(appConfig);
+  updateKaraoke();
+  if (appConfig.oneSignalAppId) initOneSignal(appConfig.oneSignalAppId);
+}
+
+document.getElementById('adm-save').addEventListener('click', () => {
+  saveEditorConfig();
+  alert('Сохранено и применено!');
+});
+
+document.getElementById('adm-sync-remote').addEventListener('click', async () => {
+  const urlInput = document.getElementById('adm-remote-url').value.trim();
+  if (urlInput) appConfig.remoteConfigUrl = urlInput;
+  const ok = await fetchRemoteConfig(true);
+  if (ok) {
+    populateEditorFields();
+    setSyncStatus('🔄 Конфиг обновлён с сервера!');
+    alert('Конфиг обновлён с сервера!');
+  } else {
+    setSyncStatus('⚠️ Не удалось загрузить удалённый config.json', true);
+    alert('Не удалось загрузить удалённый config.json');
+  }
+});
+
+document.getElementById('adm-export-json').addEventListener('click', () => {
+  saveEditorConfig();
+  const exportCopy = { ...appConfig, oneSignalRestKey: '', whisperApiKey: '' };
+  const blob = new Blob([JSON.stringify(exportCopy, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = "config.json";
+  a.download = 'config.json';
   a.click();
 });
 
-/* =========================================================
-   ONESIGNAL PUSH-УВЕДОМЛЕНИЯ
-   ========================================================= */
-let oneSignalInitialized = false;
-
-function initOneSignal() {
-  if (!CFG.oneSignalAppId || oneSignalInitialized) return;
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(async function (OneSignal) {
-    try {
-      await OneSignal.init({ appId: CFG.oneSignalAppId });
-      oneSignalInitialized = true;
-    } catch (e) {
-      console.warn("OneSignal init error:", e);
-    }
-  });
-}
-
-admEnablePush.addEventListener("click", async () => {
-  CFG.oneSignalAppId = admOsAppId.value.trim();
-  saveConfig();
-  initOneSignal();
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(async function (OneSignal) {
-    try {
-      await OneSignal.Notifications.requestPermission();
-      admSyncStatus.textContent = "Разрешение на системные Push-уведомления запрошено.";
-    } catch (e) {
-      admSyncStatus.textContent = "Ошибка запроса Push: " + e.message;
-    }
-  });
-});
-
-admSendPush.addEventListener("click", async () => {
-  const appId = admOsAppId.value.trim() || CFG.oneSignalAppId;
-  const restKey = admOsKey.value.trim() || CFG.oneSignalRestKey;
-  const msg = admPushText.value.trim() || "Скучаю по тебе ♥";
-
-  if (!appId || !restKey) {
-    admSyncStatus.textContent = "Укажи OneSignal App ID и REST API Key.";
+document.getElementById('adm-send-push').addEventListener('click', async () => {
+  const msg = document.getElementById('adm-push-text').value.trim();
+  const appId = document.getElementById('adm-os-appid').value.trim() || appConfig.oneSignalAppId;
+  const restKey = document.getElementById('adm-os-key').value.trim() || appConfig.oneSignalRestKey;
+  if (!msg) {
+    alert('Введи текст уведомления для телефона!');
     return;
   }
 
-  CFG.oneSignalAppId = appId;
-  CFG.oneSignalRestKey = restKey;
-  saveConfig();
+  // Сразу показываем уведомление в плашке приложения
+  showPhoneNotificationBanner(msg);
 
+  if (!appId || !restKey) {
+    alert('Текст добавлен в плашку приложения! Для отправки в системную шторку телефона заполни OneSignal App ID и REST API Key.');
+    return;
+  }
+
+  const authHeader = restKey.startsWith('os_v2_') ? `Key ${restKey}` : `Basic ${restKey}`;
   try {
-    const res = await fetch("https://api.onesignal.com/notifications", {
-      method: "POST",
+    const res = await fetch('https://api.onesignal.com/notifications', {
+      method: 'POST',
       headers: {
-        "Content-Type": "application/json",
-        Authorization: `Key ${restKey}`
+        'Content-Type': 'application/json',
+        Authorization: authHeader
       },
       body: JSON.stringify({
         app_id: appId,
-        included_segments: ["All"],
-        headings: { en: CFG.title || "Для тебя ♥", ru: CFG.title || "Для тебя ♥" },
+        target_channel: 'push',
+        included_segments: ['Total Subscriptions'],
+        headings: { en: appConfig.title, ru: appConfig.title },
         contents: { en: msg, ru: msg }
       })
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    admSyncStatus.textContent = "Push отправлен!";
-    admPushText.value = "";
+    if (res.ok) alert('Уведомление добавлено на плашку и отправлено в Push-шторку телефона!');
+    else alert('Текст добавлен на плашку, но сервер Push вернул ошибку: ' + res.status);
   } catch (err) {
-    admSyncStatus.textContent = `Ошибка отправки Push (${err.message}).`;
+    alert('Текст добавлен на плашку, ошибка сети при отправке Push: ' + err.message);
   }
 });
 
-/* =========================================================
-   ПРИМЕНЕНИЕ КОНФИГУРАЦИИ И СТАРТ
-   ========================================================= */
-function applyConfigToUI() {
-  const title = CFG.title || DEFAULT_CONFIG.title;
-  heroTitleEl.textContent = title;
-  lyricSubtagEl.textContent = title;
-  document.title = title;
-
-  const sc = SCENES[sceneIndex % SCENES.length];
-  const photoNote = CFG.photos.length ? ` • Фото ${CFG.photoIndex + 1}/${CFG.photos.length}` : "";
-  heroSubEl.textContent = `Сцена ${(sceneIndex % SCENES.length) + 1}/${SCENES.length} • ${sc.name}${photoNote}`;
-}
-
-applyConfigToUI();
-resizeHeroCanvas();
-resize2048();
-init2048();
-initOneSignal();
-syncRemoteConfig();
-
-const firstLine = (CFG.lyrics && CFG.lyrics[0]) ? CFG.lyrics[0].text : "Нажми Play, чтобы запустить холод";
-const secondLine = (CFG.lyrics && CFG.lyrics[1]) ? CFG.lyrics[1].text : "";
-renderLyricLine(firstLine, secondLine, true);
-
-requestAnimationFrame(drawHeroFrame);
+initConfig();
+reset2048();
+requestAnimationFrame(renderHero);
