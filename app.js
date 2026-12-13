@@ -1753,22 +1753,57 @@ if (progressTrackEl) {
   });
 }
 
+let lastAudioTimeSeen = -1;
+let audioStallMs = 0;
+
+function getLineTimeSec(item) {
+  if (!item) return 0;
+  const parsed = parseBracketTime(item.time);
+  if (parsed !== null) return parsed;
+  const num = Number(item.time);
+  return Number.isFinite(num) ? num : 0;
+}
+
 function updateKaraoke() {
   const nowMs = performance.now();
-  const dtSec = Math.min(1.0, Math.max(0, (nowMs - (lastTickMs || nowMs)) / 1000));
+  const dtSec = Math.min(0.5, Math.max(0, (nowMs - (lastTickMs || nowMs)) / 1000));
+
   if (isPlaying) {
-    if (audioEl && audioEl.src && !audioEl.paused && !audioEl.ended && audioEl.currentTime > 0) {
-      currentPlayTime = audioEl.currentTime;
+    const audioActive = Boolean(audioEl && audioEl.src && !audioEl.paused && !audioEl.ended && audioEl.readyState >= 2);
+    if (audioActive && audioEl.currentTime > 0) {
+      if (Math.abs(audioEl.currentTime - lastAudioTimeSeen) < 0.002) {
+        audioStallMs += (nowMs - (lastTickMs || nowMs));
+      } else {
+        audioStallMs = 0;
+        lastAudioTimeSeen = audioEl.currentTime;
+      }
+      if (audioStallMs > 450) {
+        currentPlayTime += dtSec;
+      } else {
+        currentPlayTime = audioEl.currentTime;
+      }
     } else {
       currentPlayTime += dtSec;
-      if (currentPlayTime > 60) currentPlayTime = 0;
     }
-  } else if (audioEl && audioEl.src && audioEl.currentTime > 0) {
-    currentPlayTime = audioEl.currentTime;
+    const maxDur = (hasRealAudio && audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 1)
+      ? audioEl.duration
+      : 45;
+    if (currentPlayTime > maxDur) {
+      currentPlayTime = 0;
+      lastLyricIdx = -1;
+    }
+  } else {
+    lastAudioTimeSeen = -1;
+    audioStallMs = 0;
+    if (audioEl && audioEl.src && audioEl.currentTime > 0) {
+      currentPlayTime = audioEl.currentTime;
+    }
   }
   lastTickMs = nowMs;
 
-  const dur = (hasRealAudio && audioEl.duration && isFinite(audioEl.duration)) ? audioEl.duration : 60;
+  const dur = (hasRealAudio && audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 1)
+    ? audioEl.duration
+    : 45;
   const curEl = document.getElementById('time-cur');
   const durEl = document.getElementById('time-dur');
   const fillEl = document.getElementById('progress-fill');
@@ -1779,7 +1814,7 @@ function updateKaraoke() {
   const lines = Array.isArray(appConfig.lyrics) && appConfig.lyrics.length ? appConfig.lyrics : DEFAULT_CONFIG.lyrics;
   let activeIdx = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (currentPlayTime >= (parseBracketTime(lines[i].time) ?? (Number(lines[i].time) || 0))) {
+    if (currentPlayTime >= getLineTimeSec(lines[i])) {
       activeIdx = i;
     } else {
       break;
