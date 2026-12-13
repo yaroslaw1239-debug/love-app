@@ -1397,6 +1397,230 @@ document.getElementById('adm-send-push').addEventListener('click', async () => {
   }
 });
 
+
+// === ПЛЕЕР, КАРАОКЕ, ПРОГРЕСС-БАР И ПЕРЕКЛЮЧАТЕЛЬ ЭФФЕКТОВ ===
+const KINETIC_MODES = ['spark', 'impact', 'wave', 'zoom'];
+const effectIcons = {
+  snow: '❄️',
+  sakura: '🌸',
+  fireflies: '✨'
+};
+const effectOrder = ['snow', 'sakura', 'fireflies'];
+
+let hasRealAudio = false;
+let lastLyricIdx = -1;
+let synthBeatInterval = null;
+let currentPlayTime = 0;
+let lastTickMs = 0;
+
+function formatTimeSec(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+function playSynthBeatStep() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  } catch {}
+}
+
+function startSynthLoop() {
+  stopSynthLoop();
+  const bpm = Number(appConfig.bpm) || 159;
+  const stepMs = Math.max(180, Math.round((60 / bpm) * 1000 * 2));
+  synthBeatInterval = setInterval(() => {
+    if (isPlaying && !hasRealAudio) {
+      playSynthBeatStep();
+    }
+  }, stepMs);
+}
+
+function stopSynthLoop() {
+  if (synthBeatInterval) {
+    clearInterval(synthBeatInterval);
+    synthBeatInterval = null;
+  }
+}
+
+function setPlayButtonVisual(playing) {
+  const btnPlay = document.getElementById('btn-play');
+  if (!btnPlay) return;
+  btnPlay.textContent = playing ? '⏸' : '▶';
+  btnPlay.classList.toggle('playing', playing);
+}
+
+async function togglePlay() {
+  initAnalyser();
+  if (audioCtx && audioCtx.state === 'suspended') {
+    try { await audioCtx.resume(); } catch {}
+  }
+
+  if (!isPlaying) {
+    isPlaying = true;
+    lastTickMs = performance.now();
+    setPlayButtonVisual(true);
+
+    if (hasRealAudio && audioEl.src) {
+      try {
+        await audioEl.play();
+      } catch (err) {
+        console.warn('Audio play fallback to synth:', err);
+        hasRealAudio = false;
+        startSynthLoop();
+      }
+    } else {
+      startSynthLoop();
+    }
+  } else {
+    isPlaying = false;
+    setPlayButtonVisual(false);
+    stopSynthLoop();
+    if (!audioEl.paused) {
+      audioEl.pause();
+    }
+  }
+}
+
+const btnPlayEl = document.getElementById('btn-play');
+if (btnPlayEl) {
+  btnPlayEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePlay();
+  });
+}
+
+const btnEffectEl = document.getElementById('btn-effect');
+if (btnEffectEl) {
+  btnEffectEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const cur = appConfig.effect || 'snow';
+    const nextIdx = (effectOrder.indexOf(cur) + 1) % effectOrder.length;
+    appConfig.effect = effectOrder[nextIdx];
+    btnEffectEl.textContent = effectIcons[appConfig.effect] || '❄️';
+    localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+
+    // Сразу добавляем видимые частицы при переключении эффекта
+    for (let i = 0; i < 24; i++) {
+      particles.push({
+        x: Math.random(),
+        y: Math.random() * 0.85,
+        vx: (Math.random() - 0.5) * 0.0018,
+        vy: appConfig.effect === 'fireflies' ? (Math.random() - 0.5) * 0.0012 : (0.001 + Math.random() * 0.002),
+        size: Math.random() > 0.5 ? 2 : 1,
+        phase: Math.random() * Math.PI * 2
+      });
+      if (particles.length > 96) particles.shift();
+    }
+    spawnPixelFirework(0.5, 0.35);
+  });
+}
+
+const btnFullscreenEl = document.getElementById('btn-fullscreen');
+if (btnFullscreenEl) {
+  btnFullscreenEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  });
+}
+
+if (heroCanvas) {
+  heroCanvas.addEventListener('click', (e) => {
+    spawnHeartBurst(e.clientX, e.clientY);
+  });
+}
+
+const progressTrackEl = document.getElementById('progress-track');
+if (progressTrackEl) {
+  progressTrackEl.addEventListener('click', (e) => {
+    const rect = progressTrackEl.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const dur = (hasRealAudio && audioEl.duration && isFinite(audioEl.duration)) ? audioEl.duration : 60;
+    const targetSec = ratio * dur;
+    if (hasRealAudio && audioEl.duration && isFinite(audioEl.duration)) {
+      audioEl.currentTime = targetSec;
+    } else {
+      currentPlayTime = targetSec;
+    }
+    updateKaraoke();
+  });
+}
+
+function updateKaraoke() {
+  const nowMs = performance.now();
+  if (isPlaying) {
+    if (hasRealAudio && audioEl.src && !audioEl.paused) {
+      currentPlayTime = audioEl.currentTime || 0;
+    } else {
+      currentPlayTime += Math.max(0, (nowMs - (lastTickMs || nowMs)) / 1000);
+      if (currentPlayTime > 60) currentPlayTime = 0;
+    }
+  } else if (hasRealAudio && audioEl.src && audioEl.currentTime > 0) {
+    currentPlayTime = audioEl.currentTime;
+  }
+  lastTickMs = nowMs;
+
+  const dur = (hasRealAudio && audioEl.duration && isFinite(audioEl.duration)) ? audioEl.duration : 60;
+  const curEl = document.getElementById('time-cur');
+  const durEl = document.getElementById('time-dur');
+  const fillEl = document.getElementById('progress-fill');
+  if (curEl) curEl.textContent = formatTimeSec(currentPlayTime);
+  if (durEl) durEl.textContent = formatTimeSec(dur);
+  if (fillEl) fillEl.style.width = `${Math.min(100, Math.max(0, (currentPlayTime / Math.max(0.1, dur)) * 100))}%`;
+
+  const lines = Array.isArray(appConfig.lyrics) && appConfig.lyrics.length ? appConfig.lyrics : DEFAULT_CONFIG.lyrics;
+  let activeIdx = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (currentPlayTime >= (Number(lines[i].time) || 0)) {
+      activeIdx = i;
+    } else {
+      break;
+    }
+  }
+
+  const prevEl = document.getElementById('lyric-prev');
+  const currEl = document.getElementById('lyric-curr');
+  const nextEl = document.getElementById('lyric-next');
+
+  if (prevEl) prevEl.textContent = activeIdx > 0 ? lines[activeIdx - 1].text : '';
+  if (currEl) {
+    currEl.textContent = lines[activeIdx] ? lines[activeIdx].text : '';
+    if (activeIdx !== lastLyricIdx) {
+      lastLyricIdx = activeIdx;
+      currEl.classList.remove('mode-spark', 'mode-impact', 'mode-wave', 'mode-zoom');
+      const mode = lines[activeIdx]?.mode || KINETIC_MODES[activeIdx % KINETIC_MODES.length];
+      currEl.classList.add(`mode-${mode}`);
+    }
+  }
+  if (nextEl) nextEl.textContent = activeIdx + 1 < lines.length ? lines[activeIdx + 1].text : '';
+}
+
+audioEl.addEventListener('ended', () => {
+  isPlaying = false;
+  setPlayButtonVisual(false);
+  stopSynthLoop();
+});
+
+
 initConfig();
 reset2048();
 requestAnimationFrame(renderHero);
