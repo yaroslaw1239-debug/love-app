@@ -315,7 +315,10 @@ async function initConfig() {
     hasRealAudio = true;
   }
 
+  currentPlayTime = 0;
+  lastLyricIdx = -1;
   applyRemoteFeatures(appConfig);
+  updateKaraoke();
   if (!hasLocalUserEdits) {
     await fetchRemoteConfig(false);
   }
@@ -779,9 +782,16 @@ function renderHero(t) {
     hCtx.fillRect(0, 0, canvasW, canvasH);
   }
 
+  const heroTabEl = document.getElementById('tab-hero');
+  if (heroTabEl) {
+    heroTabEl.classList.toggle('beat-pulse', Boolean(isPlaying && bass > 0.52));
+    heroTabEl.classList.toggle('beat-glitch', Boolean(isPlaying && bass > 0.72));
+  }
+
   if (isPlaying && bass > 0.58 && t - lastAutoFw > 550) {
     lastAutoFw = t;
     spawnPixelFirework(0.15 + Math.random() * 0.7, 0.14 + Math.random() * 0.32);
+    spawnHeartBurst(canvasW * (0.2 + Math.random() * 0.6), canvasH * (0.35 + Math.random() * 0.35));
   }
 
   particles.forEach((p) => {
@@ -838,7 +848,7 @@ function renderHero(t) {
   }
 
   updateKaraoke();
-  
+  requestAnimationFrame(renderHero);
 }
 
 // === ВКЛАДКА 2: 2048 ===
@@ -1758,10 +1768,14 @@ function updateKaraoke() {
 
   if (prevEl) prevEl.textContent = activeIdx > 0 ? lines[activeIdx - 1].text : '';
   if (currEl) {
-    currEl.textContent = lines[activeIdx] ? lines[activeIdx].text : '';
+    const nextText = lines[activeIdx] ? lines[activeIdx].text : '';
+    if (currEl.textContent !== nextText) {
+      currEl.textContent = nextText;
+    }
     if (activeIdx !== lastLyricIdx) {
       lastLyricIdx = activeIdx;
       currEl.classList.remove('mode-spark', 'mode-impact', 'mode-wave', 'mode-zoom');
+      void currEl.offsetWidth;
       const mode = lines[activeIdx]?.mode || KINETIC_MODES[activeIdx % KINETIC_MODES.length];
       currEl.classList.add(`mode-${mode}`);
     }
