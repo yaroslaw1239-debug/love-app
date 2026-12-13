@@ -1,14 +1,15 @@
 // === РЕГИСТРАЦИЯ SERVICE WORKER ДЛЯ РАБОТЫ БЕЗ ИНТЕРНЕТА ===
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 // === СОСТОЯНИЕ И ДИСТАНЦИОННЫЙ КОНФИГ ===
 const DEFAULT_CONFIG = {
   version: 2,
-  title: 'Для тебя ❤️',
-  subtitle: 'Нажми на экран, чтобы запустить музыку',
-  effect: 'sakura',
+  title: 'ХОЛОД // ICE + ROSE',
+  subtitle: 'Нажми Play, чтобы запустить холод',
+  bpm: 159,
+  effect: 'snow',
   audioUrl: '',
   bgUrl: '',
   remoteConfigUrl: 'https://yaroslaw1239-debug.github.io/love-app/config.json',
@@ -19,12 +20,12 @@ const DEFAULT_CONFIG = {
   customHtml: '',
   customJs: '',
   lyrics: [
-    { time: 0, text: '♪ Вступление... ♪', mode: 'spark' },
+    { time: 0, text: '❄️ ХОЛОД // ICE + ROSE 🌹', mode: 'spark' },
     { time: 4, text: 'И если ты растаешь, я зажгу снова пожар', mode: 'impact' },
     { time: 9, text: 'Этот мир для нас двоих нарисован в пикселях', mode: 'wave' },
-    { time: 14, text: 'Под светом луны мы останемся здесь навсегда', mode: 'zoom' },
-    { time: 19, text: 'Каждый удар сердца бьётся в такт нашей музыке ❤️', mode: 'spark' },
-    { time: 25, text: 'Загляни в ферму или собери 2048 с любовью ✨', mode: 'wave' }
+    { time: 14, text: 'Под светом луны на скамейке останемся навсегда', mode: 'zoom' },
+    { time: 19, text: 'Каждый удар баса бьётся в такт нашей ночи ❄️', mode: 'spark' },
+    { time: 25, text: 'Загляни в ферму или собери 2048 под ритм 159 BPM ✨', mode: 'wave' }
   ]
 };
 
@@ -34,10 +35,17 @@ let isPlaying = false;
 let synthTimer = null;
 let synthTime = 0;
 
+function updateBpmBadge() {
+  const badge = document.getElementById('kinetic-badge');
+  if (!badge) return;
+  const bpm = Number(appConfig.bpm) || 159;
+  badge.textContent = `BASS · ${bpm} BPM`;
+}
+
 // === ПОДКЛЮЧЕНИЕ СИСТЕМНЫХ PUSH-УВЕДОМЛЕНИЙ (ONESIGNAL V16) ===
 let oneSignalInitialized = false;
 function initOneSignal(appId) {
-  if (!appId || oneSignalInitialized) return;
+  if (!appId || oneSignalInitialized || !location.protocol.startsWith('http')) return;
   oneSignalInitialized = true;
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   window.OneSignalDeferred.push(async function (OneSignal) {
@@ -54,12 +62,15 @@ function initOneSignal(appId) {
   });
 }
 
-// === ПРИМЕНЕНИЕ УДАЛЁННЫХ ФИЧ ИЗ GITHUB ===
+// === ПРИМЕНЕНИЕ УДАЛЁННЫХ И ЛОКАЛЬНЫХ НАСТРОЕК ===
 function applyRemoteFeatures(cfg) {
   const titleEl = document.getElementById('hero-title');
   const subEl = document.getElementById('hero-subtitle');
-  if (titleEl) titleEl.textContent = cfg.title || 'Для тебя ❤️';
-  if (subEl && cfg.subtitle) subEl.textContent = cfg.subtitle;
+  const effBtn = document.getElementById('btn-effect');
+  if (titleEl) titleEl.textContent = cfg.title || 'ХОЛОД // ICE + ROSE';
+  if (subEl) subEl.textContent = cfg.subtitle || 'Нажми Play, чтобы запустить холод';
+  if (effBtn && effectIcons[cfg.effect]) effBtn.textContent = effectIcons[cfg.effect];
+  updateBpmBadge();
 
   if (cfg.audioUrl) {
     audioEl.src = cfg.audioUrl;
@@ -75,7 +86,7 @@ function applyRemoteFeatures(cfg) {
       slot.innerHTML = cfg.customHtml;
     } else if (cfg.customBanner) {
       slot.innerHTML = `
-        <div style="background:rgba(10,15,30,0.72);backdrop-filter:blur(12px);border:1px solid rgba(244,114,182,0.5);border-radius:12px;padding:8px 12px;text-align:center;font-size:12px;font-weight:800;color:#E0F2FE;box-shadow:0 0 16px rgba(244,114,182,0.28);">
+        <div style="background:rgba(13,20,42,0.72);backdrop-filter:blur(12px);border:1px solid rgba(244,114,182,0.5);border-radius:12px;padding:8px 12px;text-align:center;font-size:12px;font-weight:800;color:#E0F2FE;box-shadow:0 0 16px rgba(244,114,182,0.28);">
           ${cfg.customBanner}
         </div>`;
     } else {
@@ -99,32 +110,30 @@ async function initConfig() {
     try { appConfig = { ...appConfig, ...JSON.parse(saved) }; } catch {}
   }
 
-  try {
-    const res = await fetch('./config.json?t=' + Date.now(), { cache: 'no-store' });
-    if (res.ok) {
-      const fileCfg = await res.json();
-      appConfig = { ...appConfig, ...fileCfg };
-    }
-  } catch {}
-
-  if (appConfig.remoteConfigUrl) {
+  if (location.protocol.startsWith('http')) {
     try {
-      const r = await fetch(appConfig.remoteConfigUrl + '?t=' + Date.now(), { cache: 'no-store' });
-      if (r.ok) {
-        const remote = await r.json();
-        appConfig = { ...appConfig, ...remote };
-        localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+      const res = await fetch('./config.json?t=' + Date.now(), { cache: 'no-store' });
+      if (res.ok) {
+        const fileCfg = await res.json();
+        appConfig = { ...appConfig, ...fileCfg };
       }
     } catch {}
+
+    if (appConfig.remoteConfigUrl) {
+      try {
+        const r = await fetch(appConfig.remoteConfigUrl + '?t=' + Date.now(), { cache: 'no-store' });
+        if (r.ok) {
+          const remote = await r.json();
+          appConfig = { ...appConfig, ...remote };
+          localStorage.setItem('love_app_config', JSON.stringify(appConfig));
+        }
+      } catch {}
+    }
   }
 
   const savedBg = localStorage.getItem('love_custom_bg');
   if (savedBg && !appConfig.bgUrl) {
     loadCustomImage(savedBg);
-  } else if (!appConfig.bgUrl) {
-    const img = new Image();
-    img.onload = () => { customHeroImg = img; };
-    img.src = 'assets/hero_bg.png';
   }
 
   applyRemoteFeatures(appConfig);
@@ -140,6 +149,7 @@ function loadCustomImage(src) {
   img.src = src;
 }
 
+// === НАВИГАЦИЯ ПО ВКЛАДКАМ ===
 document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
@@ -152,13 +162,14 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
   });
 });
 
+// === ВКЛАДКА 1: ХОЛОД // ICE + ROSE СЦЕНА + ЭКВАЛАЙЗЕР ===
 const heroCanvas = document.getElementById('hero-canvas');
 const hCtx = heroCanvas.getContext('2d');
 const W = 240, H = 360;
 heroCanvas.width = W;
 heroCanvas.height = H;
 
-const particles = Array.from({ length: 55 }, () => ({
+const particles = Array.from({ length: 64 }, () => ({
   x: Math.random() * W,
   y: Math.random() * H,
   vx: (Math.random() - 0.5) * 0.35,
@@ -174,7 +185,7 @@ function spawnHeartBurst(clientX, clientY) {
   const rect = heroCanvas.getBoundingClientRect();
   const px = ((clientX - rect.left) / rect.width) * W;
   const py = ((clientY - rect.top) / rect.height) * H;
-  const palette = ['#F472B6', '#7DD3FC', '#EC4899', '#E0F2FE'];
+  const palette = ['#f472b6', '#7dd3fc', '#ec4899', '#e0f2fe'];
   for (let i = 0; i < 12; i++) {
     const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
     const spd = 0.7 + Math.random() * 1.4;
@@ -190,7 +201,7 @@ function spawnHeartBurst(clientX, clientY) {
 }
 
 function spawnPixelFirework(px, py) {
-  const colors = ['#7DD3FC', '#F472B6', '#EC4899', '#FFFFFF'];
+  const colors = ['#7dd3fc', '#f472b6', '#ec4899', '#ffffff'];
   for (let i = 0; i < 18; i++) {
     const ang = (Math.PI * 2 * i) / 18;
     const spd = 0.6 + Math.random() * 1.5;
@@ -205,15 +216,15 @@ function spawnPixelFirework(px, py) {
   }
 }
 
-function drawPixelHeart(ctx, x, y, color) {
-  ctx.fillStyle = color;
+function drawPixelRose(ctx, x, y, color) {
   const rx = Math.round(x), ry = Math.round(y);
-  ctx.fillRect(rx - 2, ry - 1, 2, 2);
-  ctx.fillRect(rx + 1, ry - 1, 2, 2);
-  ctx.fillRect(rx - 3, ry, 7, 2);
-  ctx.fillRect(rx - 2, ry + 2, 5, 1);
-  ctx.fillRect(rx - 1, ry + 3, 3, 1);
-  ctx.fillRect(rx, ry + 4, 1, 1);
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(rx - 2, ry - 2, 5, 4);
+  ctx.fillStyle = '#ec4899';
+  ctx.fillRect(rx - 1, ry - 1, 3, 2);
+  ctx.fillStyle = color || '#7dd3fc';
+  ctx.fillRect(rx, ry + 2, 1, 3);
+  ctx.fillRect(rx - 2, ry + 3, 2, 1);
 }
 
 const audioEl = document.getElementById('bg-audio');
@@ -238,13 +249,15 @@ let lastAutoFw = 0;
 
 function renderHero(t) {
   hCtx.imageSmoothingEnabled = false;
+  const bpm = Number(appConfig.bpm) || 159;
+  const beatPhase = Math.abs(Math.sin((t / 1000) * (bpm / 60) * Math.PI));
 
   let bass = 0;
   if (analyser && freqData && isPlaying && hasRealAudio) {
     analyser.getByteFrequencyData(freqData);
     bass = (freqData[0] + freqData[1] + freqData[2] + freqData[3]) / (4 * 255);
   } else if (isPlaying) {
-    bass = 0.35 + 0.35 * Math.sin(t * 0.006);
+    bass = 0.25 + 0.55 * beatPhase;
   }
 
   if (customHeroImg) {
@@ -252,65 +265,65 @@ function renderHero(t) {
     const dw = customHeroImg.width * scale;
     const dh = customHeroImg.height * scale;
     hCtx.drawImage(customHeroImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    hCtx.fillStyle = 'rgba(4, 6, 14, 0.42)';
+    hCtx.fillStyle = 'rgba(7, 11, 24, 0.44)';
     hCtx.fillRect(0, 0, W, H);
   } else {
-    hCtx.fillStyle = '#04060E';
+    hCtx.fillStyle = '#070b18';
     hCtx.fillRect(0, 0, W, H);
-    hCtx.fillStyle = '#0A1128';
-    hCtx.fillRect(0, 58, W, 136);
+    hCtx.fillStyle = '#0d1633';
+    hCtx.fillRect(0, 56, W, 140);
 
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 46; i++) {
       const sx = (i * 67) % W;
       const sy = (i * 31) % 165;
-      hCtx.fillStyle = Math.sin(t * 0.004 + i) > 0 ? '#7DD3FC' : '#F472B6';
+      hCtx.fillStyle = Math.sin(t * 0.004 + i) > 0 ? '#7dd3fc' : '#f472b6';
       hCtx.fillRect(sx, sy, 1, 1);
     }
 
-    const moonPulse = isPlaying ? Math.round(bass * 2) : 0;
-    hCtx.fillStyle = 'rgba(125, 211, 252, 0.18)';
-    hCtx.fillRect(32 - moonPulse, 32 - moonPulse, 36 + moonPulse * 2, 36 + moonPulse * 2);
-    hCtx.fillStyle = '#E0F2FE';
-    hCtx.fillRect(36, 36, 28, 28);
-    hCtx.fillStyle = '#04060E';
-    hCtx.fillRect(36, 36, 4, 4);
-    hCtx.fillRect(60, 36, 4, 4);
-    hCtx.fillRect(36, 60, 4, 4);
-    hCtx.fillRect(60, 60, 4, 4);
+    const moonPulse = isPlaying ? Math.round(bass * 3) : 0;
+    hCtx.fillStyle = 'rgba(125, 211, 252, 0.2)';
+    hCtx.fillRect(156 - moonPulse, 30 - moonPulse, 40 + moonPulse * 2, 40 + moonPulse * 2);
+    hCtx.fillStyle = '#e0f2fe';
+    hCtx.fillRect(160, 34, 32, 32);
+    hCtx.fillStyle = '#070b18';
+    hCtx.fillRect(160, 34, 4, 4);
+    hCtx.fillRect(188, 34, 4, 4);
+    hCtx.fillRect(160, 62, 4, 4);
+    hCtx.fillRect(188, 62, 4, 4);
 
-    hCtx.fillStyle = '#070D1F';
+    hCtx.fillStyle = '#0a1229';
     hCtx.fillRect(0, 190, W, 170);
     for (let y = 194; y < 340; y += 6) {
-      const w = Math.max(4, 26 - (y - 190) * 0.1 + Math.sin(t * 0.005 + y) * 4);
-      hCtx.fillStyle = y % 12 === 2 ? '#7DD3FC' : '#F472B6';
-      hCtx.fillRect(Math.round(50 - w / 2), y, Math.round(w), 1);
+      const w = Math.max(4, 28 - (y - 190) * 0.1 + Math.sin(t * 0.005 + y) * 4);
+      hCtx.fillStyle = y % 12 === 2 ? '#7dd3fc' : '#f472b6';
+      hCtx.fillRect(Math.round(176 - w / 2), y, Math.round(w), 1);
     }
 
-    hCtx.fillStyle = '#111827';
-    hCtx.fillRect(0, 248, 178, 14);
-    hCtx.fillStyle = '#1E293B';
-    hCtx.fillRect(0, 246, 178, 3);
-    for (let px = 14; px < 170; px += 28) {
-      hCtx.fillStyle = '#090D16';
+    hCtx.fillStyle = '#141c2f';
+    hCtx.fillRect(24, 248, 178, 14);
+    hCtx.fillStyle = '#24324d';
+    hCtx.fillRect(24, 246, 178, 3);
+    for (let px = 38; px < 194; px += 28) {
+      hCtx.fillStyle = '#0c111e';
       hCtx.fillRect(px, 262, 5, 36);
     }
 
-    hCtx.fillStyle = '#1E293B';
-    hCtx.fillRect(88, 232, 46, 3);
-    hCtx.fillRect(88, 238, 46, 3);
+    hCtx.fillStyle = '#24324d';
+    hCtx.fillRect(92, 232, 46, 3);
+    hCtx.fillRect(92, 238, 46, 3);
 
-    hCtx.fillStyle = '#0F172A';
-    hCtx.fillRect(98, 218, 9, 18);
-    hCtx.fillStyle = '#7DD3FC';
-    hCtx.fillRect(99, 214, 6, 4);
+    hCtx.fillStyle = '#121c36';
+    hCtx.fillRect(102, 218, 9, 18);
+    hCtx.fillStyle = '#7dd3fc';
+    hCtx.fillRect(103, 214, 6, 4);
 
-    hCtx.fillStyle = '#1E1B4B';
-    hCtx.fillRect(112, 221, 8, 15);
-    hCtx.fillStyle = '#F472B6';
-    hCtx.fillRect(113, 217, 6, 4);
+    hCtx.fillStyle = '#231f4d';
+    hCtx.fillRect(116, 221, 8, 15);
+    hCtx.fillStyle = '#f472b6';
+    hCtx.fillRect(117, 217, 6, 4);
 
     if (isPlaying) {
-      drawPixelHeart(hCtx, 109, 204 + Math.sin(t * 0.008) * 2, '#F472B6');
+      drawPixelRose(hCtx, 113, 203 + Math.sin(t * 0.008) * 2, '#7dd3fc');
     }
   }
 
@@ -326,9 +339,9 @@ function renderHero(t) {
     if (p.x < 0) p.x = W;
     if (p.x > W) p.x = 0;
 
-    if (appConfig.effect === 'sakura') hCtx.fillStyle = '#F472B6';
-    else if (appConfig.effect === 'snow') hCtx.fillStyle = '#E0F2FE';
-    else hCtx.fillStyle = Math.sin(t * 0.008 + p.phase) > 0 ? '#7DD3FC' : '#F472B6';
+    if (appConfig.effect === 'sakura') hCtx.fillStyle = '#f472b6';
+    else if (appConfig.effect === 'snow') hCtx.fillStyle = '#e0f2fe';
+    else hCtx.fillStyle = Math.sin(t * 0.008 + p.phase) > 0 ? '#7dd3fc' : '#f472b6';
 
     hCtx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
   });
@@ -350,7 +363,7 @@ function renderHero(t) {
     b.y += b.vy;
     b.vy += 0.025;
     b.life--;
-    drawPixelHeart(hCtx, b.x, b.y, b.color);
+    drawPixelRose(hCtx, b.x, b.y, b.color);
     if (b.life <= 0) bursts.splice(i, 1);
   }
 
@@ -365,10 +378,10 @@ function renderHero(t) {
     if (analyser && freqData && isPlaying && hasRealAudio) {
       val = freqData[i % freqData.length] / 255;
     } else if (isPlaying) {
-      val = 0.2 + 0.5 * Math.abs(Math.sin(t * 0.006 + i * 0.5));
+      val = 0.22 + 0.52 * Math.abs(Math.sin(t * 0.007 + i * 0.5));
     }
     const bh = Math.max(2, Math.round(val * 22));
-    hCtx.fillStyle = i % 2 === 0 ? '#7DD3FC' : '#F472B6';
+    hCtx.fillStyle = i % 2 === 0 ? '#7dd3fc' : '#f472b6';
     hCtx.fillRect(startX + i * (barW + gap), baseY - bh, barW, bh);
   }
 
@@ -378,7 +391,6 @@ function renderHero(t) {
 
 const btnPlay = document.getElementById('btn-play');
 const discBadge = document.getElementById('disc-badge');
-const kineticBadge = document.getElementById('kinetic-badge');
 const progressFill = document.getElementById('progress-fill');
 const progressTrack = document.getElementById('progress-track');
 const timeCurEl = document.getElementById('time-cur');
@@ -387,7 +399,6 @@ const timeDurEl = document.getElementById('time-dur');
 let hasRealAudio = false;
 let lastLyricIdx = -1;
 const KINETIC_MODES = ['impact', 'wave', 'zoom', 'spark'];
-const KINETIC_NAMES = { impact: 'Удар', wave: 'Волна', zoom: 'Приближение', spark: 'Искры' };
 
 audioEl.addEventListener('canplaythrough', () => { hasRealAudio = true; });
 audioEl.addEventListener('error', () => { hasRealAudio = false; });
@@ -417,6 +428,7 @@ function togglePlay() {
 }
 
 function startFallbackSynth() {
+  stopFallbackSynth();
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   const ctx = new AudioCtx();
@@ -472,8 +484,7 @@ function updateKaraoke() {
     void currEl.offsetWidth;
     currEl.textContent = lines[idx].text;
     currEl.classList.add('anim-' + mode);
-
-    if (kineticBadge) kineticBadge.textContent = KINETIC_NAMES[mode] || 'Удар';
+    updateBpmBadge();
   }
 }
 
@@ -494,20 +505,31 @@ btnPlay.addEventListener('click', (e) => {
   togglePlay();
 });
 
+document.getElementById('btn-fullscreen').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+
 heroCanvas.addEventListener('pointerdown', (e) => {
   spawnHeartBurst(e.clientX, e.clientY);
   if (!isPlaying) togglePlay();
 });
 
 const effectsOrder = ['snow', 'sakura', 'fireflies'];
-const effectIcons = { snow: '❄️', sakura: '🌸', fireflies: '✨' };
+const effectIcons = { snow: '❄️', sakura: '🌹', fireflies: '✨' };
 document.getElementById('btn-effect').addEventListener('click', (e) => {
   e.stopPropagation();
   const next = effectsOrder[(effectsOrder.indexOf(appConfig.effect) + 1) % effectsOrder.length];
   appConfig.effect = next;
   e.target.textContent = effectIcons[next];
+  localStorage.setItem('love_app_config', JSON.stringify(appConfig));
 });
 
+// === ВКЛАДКА 2: 2048 ===
 const c2048 = document.getElementById('canvas-2048');
 const ctx2048 = c2048.getContext('2d');
 let grid = Array.from({ length: 4 }, () => Array(4).fill(0));
@@ -517,17 +539,17 @@ let best2048 = Number(localStorage.getItem('best_2048') || 0);
 document.getElementById('best-2048').textContent = best2048;
 
 const HEART_COLORS = {
-  2: '#7DD3FC',
-  4: '#38BDF8',
-  8: '#F472B6',
-  16: '#EC4899',
-  32: '#E879F9',
-  64: '#C084FC',
-  128: '#818CF8',
-  256: '#22D3EE',
-  512: '#34D399',
-  1024: '#FBBF24',
-  2048: '#FB7185'
+  2: '#7dd3fc',
+  4: '#38bdf8',
+  8: '#f472b6',
+  16: '#ec4899',
+  32: '#e879f9',
+  64: '#c084fc',
+  128: '#818cf8',
+  256: '#22d3ee',
+  512: '#34d399',
+  1024: '#fbbf24',
+  2048: '#fb7185'
 };
 
 function resize2048() {
@@ -599,7 +621,7 @@ function drawBigPixelHeart(ctx, cx, cy, size, fill) {
   const startX = Math.round(cx - (9 * px) / 2);
   const startY = Math.round(cy - (8 * px) / 2);
 
-  ctx.fillStyle = '#04060E';
+  ctx.fillStyle = '#070b18';
   for (let r = 0; r < pattern.length; r++) {
     for (let c = 0; c < pattern[r].length; c++) {
       if (pattern[r][c] === '1') {
@@ -625,14 +647,14 @@ function loop2048() {
     const pad = 10;
     const cell = (S - pad * 5) / 4;
 
-    ctx2048.fillStyle = '#070B19';
+    ctx2048.fillStyle = '#070b19';
     ctx2048.fillRect(0, 0, S, S);
 
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
         const x = pad + c * (cell + pad);
         const y = pad + r * (cell + pad);
-        ctx2048.fillStyle = '#111A33';
+        ctx2048.fillStyle = '#111a33';
         ctx2048.fillRect(x, y, cell, cell);
         ctx2048.strokeStyle = 'rgba(125, 211, 252, 0.25)';
         ctx2048.lineWidth = 2;
@@ -647,7 +669,7 @@ function loop2048() {
 
       const cx = pad + tile.visC * (cell + pad) + cell / 2;
       const cy = pad + tile.visR * (cell + pad) + cell / 2;
-      const color = HEART_COLORS[tile.val] || '#F472B6';
+      const color = HEART_COLORS[tile.val] || '#f472b6';
 
       ctx2048.save();
       ctx2048.translate(cx, cy);
@@ -658,7 +680,7 @@ function loop2048() {
       ctx2048.font = `bold ${tile.val >= 1024 ? 12 : 15}px "Press Start 2P", monospace`;
       ctx2048.textAlign = 'center';
       ctx2048.textBaseline = 'middle';
-      ctx2048.strokeStyle = '#04060E';
+      ctx2048.strokeStyle = '#070b18';
       ctx2048.lineWidth = 4;
       ctx2048.strokeText(String(tile.val), 0, 2);
       ctx2048.fillText(String(tile.val), 0, 2);
@@ -783,6 +805,12 @@ resize2048();
 reset2048();
 requestAnimationFrame(loop2048);
 
+// === РЕДАКТОР (4 ТАПА ПО ЗАГОЛОВКУ ИЛИ КНОПКЕ) ===
+function openEditorModal() {
+  document.getElementById('admin-modal').classList.remove('hidden');
+  document.getElementById('admin-pin').focus();
+}
+
 let titleTaps = 0, titleTimer = null;
 const heroTitleEl = document.getElementById('hero-title');
 if (heroTitleEl) {
@@ -793,9 +821,16 @@ if (heroTitleEl) {
     titleTimer = setTimeout(() => { titleTaps = 0; }, 1400);
     if (titleTaps >= 4) {
       titleTaps = 0;
-      document.getElementById('admin-modal').classList.remove('hidden');
-      document.getElementById('admin-pin').focus();
+      openEditorModal();
     }
+  });
+}
+
+const btnEditorOpen = document.getElementById('btn-editor-open');
+if (btnEditorOpen) {
+  btnEditorOpen.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openEditorModal();
   });
 }
 
@@ -807,7 +842,10 @@ document.getElementById('admin-unlock').addEventListener('click', () => {
   if (document.getElementById('admin-pin').value === '1234') {
     document.getElementById('admin-lock').classList.add('hidden');
     document.getElementById('admin-panel').classList.remove('hidden');
-    document.getElementById('adm-title').value = appConfig.title;
+    document.getElementById('adm-title').value = appConfig.title || '';
+    document.getElementById('adm-subtitle').value = appConfig.subtitle || '';
+    document.getElementById('adm-bpm').value = appConfig.bpm || 159;
+    document.getElementById('adm-effect').value = appConfig.effect || 'snow';
     document.getElementById('adm-remote-url').value = appConfig.remoteConfigUrl || '';
     document.getElementById('adm-os-appid').value = appConfig.oneSignalAppId || '';
     document.getElementById('adm-os-key').value = appConfig.oneSignalRestKey || '';
@@ -837,7 +875,7 @@ function setSyncStatus(msg, isError = false) {
   const el = document.getElementById('adm-sync-status');
   if (!el) return;
   el.textContent = msg;
-  el.style.color = isError ? '#FB7185' : '#7DD3FC';
+  el.style.color = isError ? '#fca5a5' : '#86efac';
 }
 
 async function detectVocalPhrasesFromFile(file) {
@@ -913,7 +951,7 @@ async function transcribeAudioFile(file) {
         .map((s) => `[${Number(s.start).toFixed(2)}] ${s.text.trim()}`)
         .join('\n');
     }
-    setSyncStatus(`✅ Готово! Распознано строк: ${segments.length || 1}. Нажми «Сохранить».`);
+    setSyncStatus(`✅ Готово! Распознано строк: ${segments.length || 1}. Нажми «Сохранить и применить».`);
     return;
   }
 
@@ -924,7 +962,7 @@ async function transcribeAudioFile(file) {
     return;
   }
 
-  setSyncStatus('🎙️ Слушаю дорожку и ловлю слова с таймингами (не закрывай окно)...');
+  setSyncStatus('🎙️ Слушаю дорожку и ловлю слова с таймингами...');
   const rec = new SpeechRec();
   rec.lang = 'ru-RU';
   rec.continuous = true;
@@ -943,7 +981,7 @@ async function transcribeAudioFile(file) {
       tempAudio.pause();
       if (recognizedLines.length > 0) {
         lyricsBox.value = recognizedLines.join('\n');
-        setSyncStatus(`✅ Распознано строк: ${recognizedLines.length}. Нажми «Сохранить»!`);
+        setSyncStatus(`✅ Распознано строк: ${recognizedLines.length}. Нажми «Сохранить и применить»!`);
       } else {
         setSyncStatus('⚠️ Речь не уловилась — расставляю тайминги по фразам трека...');
         await alignExistingTextToBeats(file);
@@ -1007,12 +1045,6 @@ document.getElementById('adm-audio').addEventListener('change', async (e) => {
   audioEl.src = URL.createObjectURL(file);
   hasRealAudio = true;
 
-  const cleanName = file.name.replace(/\.[^.]+$/, '');
-  const titleInput = document.getElementById('adm-title');
-  if (titleInput && (!titleInput.value || titleInput.value === 'Для тебя ❤️')) {
-    titleInput.value = cleanName;
-  }
-
   try {
     await transcribeAudioFile(file);
   } catch (err) {
@@ -1063,7 +1095,10 @@ document.getElementById('adm-enable-push').addEventListener('click', () => {
 });
 
 document.getElementById('adm-save').addEventListener('click', () => {
-  appConfig.title = document.getElementById('adm-title').value || 'Для тебя ❤️';
+  appConfig.title = document.getElementById('adm-title').value.trim() || appConfig.title;
+  appConfig.subtitle = document.getElementById('adm-subtitle').value.trim() || appConfig.subtitle;
+  appConfig.bpm = Number(document.getElementById('adm-bpm').value) || 159;
+  appConfig.effect = document.getElementById('adm-effect').value || 'snow';
   appConfig.remoteConfigUrl = document.getElementById('adm-remote-url').value.trim();
   appConfig.oneSignalAppId = document.getElementById('adm-os-appid').value.trim();
   appConfig.oneSignalRestKey = document.getElementById('adm-os-key').value.trim();
@@ -1082,8 +1117,9 @@ document.getElementById('adm-save').addEventListener('click', () => {
 
   localStorage.setItem('love_app_config', JSON.stringify(appConfig));
   applyRemoteFeatures(appConfig);
+  updateKaraoke();
   if (appConfig.oneSignalAppId) initOneSignal(appConfig.oneSignalAppId);
-  alert('Сохранено!');
+  alert('Сохранено и применено!');
 });
 
 document.getElementById('adm-export-json').addEventListener('click', () => {

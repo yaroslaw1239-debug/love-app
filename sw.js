@@ -1,7 +1,7 @@
-const CACHE_NAME = 'love-app-v1';
+const CACHE_NAME = 'love-app-v2';
 const ASSETS = [
   './',
-  './index.html',
+  './index_6.html',
   './style.css',
   './app.js',
   './farm.js',
